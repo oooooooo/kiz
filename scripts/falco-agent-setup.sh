@@ -18,13 +18,15 @@
 set -euo pipefail
 
 KIZ_FALCO_OPT=/opt/kiz-falco
-KIZ_FALCO_LOG=/var/log/kiz-falco
-KIZ_FALCO_EVENTS=/var/log/kiz-falco/events.json
+# the events are not in /var/log: on Ubuntu the syslog group may write there, so it could put another folder in the
+# place of kiz's and hide the events or write its own
+KIZ_FALCO_STATE=/var/lib/kiz-falco
+KIZ_FALCO_EVENTS=/var/lib/kiz-falco/events.json
+KIZ_FALCO_OLD_LOG=/var/log/kiz-falco   # where they were
 KIZ_FALCO_UNIT=/etc/systemd/system/kiz-falco.service
 KIZ_FALCO_ROTATE=/etc/logrotate.d/kiz-falco
 KIZ_FALCO_ROTATE_SERVICE=/etc/systemd/system/kiz-falco-rotate.service
 KIZ_FALCO_ROTATE_TIMER=/etc/systemd/system/kiz-falco-rotate.timer
-KIZ_FALCO_STATE=/var/lib/kiz-falco
 KIZ_FALCO_LOCK=/run/kiz-falco.lock
 KIZ_FALCO_BTF=/sys/kernel/btf/vmlinux
 # the files the line writes, each put back (or taken away) when a later step stops
@@ -117,8 +119,8 @@ kiz_falco_here_ok() {
 # point root's writes at another file
 kiz_falco_paths_ok() {
   local d f bad=""
-  # /opt: the folder kiz-falco is in
-  for d in "${KIZ_FALCO_OPT%/*}" "$KIZ_FALCO_LOG" "$KIZ_FALCO_STATE" "$KIZ_FALCO_OPT" "$KIZ_FALCO_OPT.old"; do
+  # /opt and /var/lib: the folders they are in
+  for d in "${KIZ_FALCO_OPT%/*}" "${KIZ_FALCO_STATE%/*}" "$KIZ_FALCO_STATE" "$KIZ_FALCO_OPT" "$KIZ_FALCO_OPT.old"; do
     [[ -e "$d" || -L "$d" ]] || continue
     if [[ -L "$d" || ! -d "$d" ]]; then bad="$d is not a folder (a link or a file)"; break; fi
     if [[ "$(stat -c '%u' "$d")" != 0 ]] || (( 8#$(stat -c '%a' "$d") & 8#022 )); then
@@ -381,7 +383,6 @@ OnUnitActiveSec=10min
 [Install]
 WantedBy=timers.target
 UNIT
-  install -d -m 0700 -o root -g root "$KIZ_FALCO_STATE"
   if [[ ! -x /usr/sbin/logrotate ]]; then
     echo "This server has no logrotate (/usr/sbin/logrotate), so $KIZ_FALCO_EVENTS is not rotated and grows. Install it (sudo apt-get install logrotate, or sudo dnf install logrotate): kiz's settings for it are already in $KIZ_FALCO_ROTATE." >&2
   fi
@@ -417,6 +418,9 @@ kiz_falco_undo() {
       sleep 15   # Falco is active before its driver sees the kernel: give it the time the new one had
       if systemctl is-active --quiet kiz-falco.service; then
         echo "kiz put back the Falco that ran here before, with its settings and the Wazuh agent's settings." >&2
+        if grep -F "$KIZ_FALCO_OLD_LOG/" "$KIZ_WAZUH_CONF" >/dev/null; then
+          echo "It writes its events to $KIZ_FALCO_OLD_LOG, where kiz server no longer takes them from: nothing Falco sees here is told until this line ends well." >&2
+        fi
       else
         echo "kiz put back the Falco that ran here before, but it does not start either (sudo journalctl -u kiz-falco.service shows why)." >&2
       fi
@@ -468,7 +472,7 @@ kiz_falco_main() {
   KIZ_FALCO_WAS_ACTIVE="$(systemctl is-active kiz-falco.service 2>/dev/null || true)"
   # the events file first, root's alone: the Wazuh agent (root) reads it; it holds what people did. It stays when
   # the line puts the old Falco back: it is that Falco's file too.
-  install -d -m 0700 -o root -g root "$KIZ_FALCO_LOG"
+  install -d -m 0700 -o root -g root "$KIZ_FALCO_STATE"
   [[ -f "$KIZ_FALCO_EVENTS" ]] || install -m 0600 -o root -g root /dev/null "$KIZ_FALCO_EVENTS"
   chmod 0600 "$KIZ_FALCO_EVENTS"
   KIZ_FALCO_TOUCHED=1
@@ -500,6 +504,10 @@ kiz_falco_main() {
   trap - EXIT
   rm -rf "$KIZ_FALCO_OPT.old" "$KIZ_FALCO_BACK"
   echo "Falco runs on $FALCO_AGENT_NAME and writes its events to $KIZ_FALCO_EVENTS, which the Wazuh agent here reads and sends to its manager (kiz server shows them as Wazuh alerts)."
+  # not removed here: whoever may write in /var/log could put another folder there for root to remove
+  if [[ -e "$KIZ_FALCO_OLD_LOG" ]]; then
+    echo "Its events up to now stay in $KIZ_FALCO_OLD_LOG, which nothing reads any more. Look at it, then remove it when you like: sudo rm -r $KIZ_FALCO_OLD_LOG"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then kiz_falco_main; fi

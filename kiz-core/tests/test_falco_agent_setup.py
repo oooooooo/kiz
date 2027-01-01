@@ -19,7 +19,8 @@ from tests.test_step_ca import docker
 REPO = Path(__file__).resolve().parents[2]
 SETUP = REPO / "scripts" / "falco-agent-setup.sh"
 NAME = "app01"
-EVENTS = "/var/log/kiz-falco/events.json"
+EVENTS = "/var/lib/kiz-falco/events.json"
+OLD_SETUP = REPO / "kiz-core/tests/fixtures/falco-in-var-log/falco-agent-setup.sh"   # the line as published first
 # the Wazuh agent as the line sees one: its settings file and a running unit of its name
 FAKE_WAZUH = r"""
 set -e
@@ -53,7 +54,7 @@ class Target:
     def sh(self, cmd, check=True, input=None, timeout=300):
         return docker("exec", "-i", self.name, "bash", "-c", cmd, check=check, input=input, timeout=timeout)
 
-    def line(self, check=True, **extra):
+    def line(self, check=True, setup=SETUP, **extra):
         """The line as ./kiz scan prints it (sudo env VAR=... bash -c "$(...)"), run as root here."""
         v = versions()
         env = {"FALCO_AGENT_NAME": NAME, "KIZ_TARGET_HOSTNAME": NAME,
@@ -61,7 +62,7 @@ class Target:
                                     "FALCO_INCUBATING_RULES_VERSION", "FALCO_INCUBATING_RULES_SHA256",
                                     "FALCO_SANDBOX_RULES_VERSION", "FALCO_SANDBOX_RULES_SHA256")}, **extra}
         args = ["exec", "-i"] + [x for k, val in env.items() for x in ("-e", f"{k}={val}")]
-        return docker(*args, self.name, "bash", "-c", SETUP.read_text(), check=check, timeout=900)
+        return docker(*args, self.name, "bash", "-c", setup.read_text(), check=check, timeout=900)
 
     def events(self, program: str, wait=20) -> list[dict]:
         """Falco's events of one program (by its name), waiting for them up to <wait> seconds."""
@@ -104,11 +105,11 @@ class FalcoLineTest(unittest.TestCase):
         self.assertEqual(found[0]["source"], "syscall")
         self.assertIn("/etc/shadow", found[0]["output"])
         # only root reads the events: they hold the commands people ran
-        self.assertEqual(self.target.sh(f"stat -c '%U %a' {EVENTS} /var/log/kiz-falco").stdout.split("\n")[:2],
+        self.assertEqual(self.target.sh(f"stat -c '%U %a' {EVENTS} /var/lib/kiz-falco").stdout.split("\n")[:2],
                          ["root 600", "root 700"])
         # the Wazuh agent reads the file, as JSON, in a block of kiz's own
         conf = self.target.sh("cat /var/ossec/etc/ossec.conf").stdout
-        self.assertIn("<location>/var/log/kiz-falco/events.json</location>", conf)
+        self.assertIn("<location>/var/lib/kiz-falco/events.json</location>", conf)
         self.assertIn("<log_format>json</log_format>", conf)
         self.assertIn("<server><address>kizsrv</address></server>", conf)   # the agent's own settings stay
 
@@ -138,7 +139,7 @@ class FalcoLineTest(unittest.TestCase):
         self.target.line()
         conf = self.target.sh("cat /var/ossec/etc/ossec.conf").stdout
         self.assertEqual(conf.count("kiz-falco: begin"), 1)
-        self.assertEqual(conf.count("<location>/var/log/kiz-falco/events.json</location>"), 1)
+        self.assertEqual(conf.count("<location>/var/lib/kiz-falco/events.json</location>"), 1)
         self.assertEqual(self.target.sh("systemctl is-active kiz-falco.service", check=False).stdout.strip(), "active")
         self.assertEqual(self.target.sh("ls -d /opt/kiz-falco* | sort").stdout.split(), ["/opt/kiz-falco"])
 
@@ -197,17 +198,46 @@ class FalcoLineTest(unittest.TestCase):
 
     def test_a_log_folder_or_events_file_someone_else_made_is_refused_before_anything_changes(self):
         conf = self.target.sh("cat /var/ossec/etc/ossec.conf").stdout
-        for setup in ("mkdir -p /var/log/kiz-falco && chown nobody /var/log/kiz-falco",
-                      "mkdir -p /tmp/elsewhere && ln -s /tmp/elsewhere /var/log/kiz-falco",
-                      "install -d -m 700 /var/log/kiz-falco && ln -s /etc/passwd /var/log/kiz-falco/events.json"):
+        for setup in ("mkdir -p /var/lib/kiz-falco && chown nobody /var/lib/kiz-falco",
+                      "mkdir -p /tmp/elsewhere && ln -s /tmp/elsewhere /var/lib/kiz-falco",
+                      "install -d -m 700 /var/lib/kiz-falco && ln -s /etc/passwd /var/lib/kiz-falco/events.json"):
             with self.subTest(setup=setup):
-                self.target.sh(f"rm -rf /var/log/kiz-falco; {setup}")
+                self.target.sh(f"rm -rf /var/lib/kiz-falco; {setup}")
                 r = self.target.line(check=False)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("nothing was changed here", r.stderr)
                 self.assertEqual(self.target.sh("ls -d /opt/kiz-falco* 2>/dev/null; true").stdout, "")
                 self.assertEqual(self.target.sh("cat /var/ossec/etc/ossec.conf").stdout, conf)
-        self.target.sh("rm -rf /var/log/kiz-falco /tmp/elsewhere")
+        self.target.sh("rm -rf /var/lib/kiz-falco /tmp/elsewhere")
+
+    def test_a_falco_that_writes_in_var_log_moves_to_var_lib_and_its_old_events_stay(self):
+        self.target.line(setup=OLD_SETUP)
+        self.assertIn("/var/log/kiz-falco/events.json", self.target.sh("cat /var/ossec/etc/ossec.conf").stdout)
+        self.target.sh("echo '{\"kiz\":\"before\"}' >> /var/log/kiz-falco/events.json")
+        r = self.target.line()
+        self.assertIn("sudo rm -r /var/log/kiz-falco", r.stdout)
+        prog = f"kizcat{uuid.uuid4().hex[:6]}"
+        self.target.sh(f"cp /bin/cat /usr/local/bin/{prog} && {prog} /etc/shadow >/dev/null")
+        self.assertTrue(self.target.events(prog), "no event in the new place")
+        self.assertIn('{"kiz":"before"}', self.target.sh("cat /var/log/kiz-falco/events.json").stdout)
+        self.assertNotIn(prog, self.target.sh("cat /var/log/kiz-falco/events.json").stdout)
+        self.assertNotIn("/var/log/kiz-falco", self.target.sh("cat /var/ossec/etc/ossec.conf /etc/logrotate.d/kiz-falco "
+                         "/etc/systemd/system/kiz-falco* /opt/kiz-falco/falco.yaml").stdout)
+
+    def test_a_move_that_stops_leaves_the_old_falco_and_its_events_in_var_log(self):
+        self.target.line(setup=OLD_SETUP)
+        self.target.sh("touch /opt/kiz-falco/kiz-test-marker; mkdir -p /etc/systemd/system/kiz-falco.service.d && printf "
+                       "'[Service]\\nExecStartPre=/usr/bin/test -e /opt/kiz-falco/kiz-test-marker\\n' > "
+                       "/etc/systemd/system/kiz-falco.service.d/test.conf")
+        r = self.target.line(check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Falco did not start", r.stderr)
+        self.assertIn("where kiz server no longer takes them from", r.stderr)
+        self.assertEqual(self.target.sh("systemctl is-active kiz-falco.service", check=False).stdout.strip(), "active")
+        self.assertIn("<location>/var/log/kiz-falco/events.json</location>", self.target.sh("cat /var/ossec/etc/ossec.conf").stdout)
+        prog = f"kizcat{uuid.uuid4().hex[:6]}"
+        self.target.sh(f"cp /bin/cat /usr/local/bin/{prog} && {prog} /etc/shadow >/dev/null; sleep 5")
+        self.assertIn(prog, self.target.sh("cat /var/log/kiz-falco/events.json").stdout)
 
     def test_a_crash_after_the_first_seconds_is_seen_too(self):
         # Falco that starts, then stops again within the check: the line does not say it runs
@@ -294,7 +324,7 @@ class FalcoLineTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("no Wazuh agent", r.stderr)
         self.assertIn("./kiz scan app01", r.stderr)
-        self.assertEqual(self.target.sh("ls -d /opt/kiz-falco* /var/log/kiz-falco 2>/dev/null; true").stdout, "")
+        self.assertEqual(self.target.sh("ls -d /opt/kiz-falco* /var/lib/kiz-falco 2>/dev/null; true").stdout, "")
 
     def test_on_another_machine_the_line_changes_nothing(self):
         r = self.target.line(check=False, KIZ_TARGET_HOSTNAME="web02")
