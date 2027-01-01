@@ -303,6 +303,7 @@ class OtelLineTest(unittest.TestCase):
                        "mv -f short.key kiz.key && mv -f short.crt kiz.crt")
         before, end_before = self.target.cert_serial(), self.target.cert_end()
         pid = self.target.sh("systemctl show -p MainPID --value kiz-otel-collector").stdout.strip()
+        time.sleep(1.1)   # an end is in whole seconds: renewed in the second it was made, it would end at the same one
         r = self.target.sh("systemctl start kiz-otel-renew.service; systemctl show -p Result --value kiz-otel-renew.service;"
                            " journalctl -u kiz-otel-renew --no-pager -n 20")
         self.assertTrue(r.stdout.startswith("success"), r.stdout)
