@@ -472,9 +472,9 @@ class KeyTest(unittest.TestCase):
         r = self.server.run("kiz_otel_ask_key")
         self.assertEqual(r.stdout, "aa.bb")   # one line: what read -r takes, without spaces
         self.assertTrue(r.stderr.startswith("On your PC (not here on ip-10-0-0-7), in the kiz folder, "), r.stderr)
-        self.assertTrue(r.stderr.endswith("OTel key: \n"), r.stderr)   # the hidden typing ends its line
+        self.assertTrue(r.stderr.endswith("OTel key: received. Working on it: this can take a minute or two\n"), r.stderr)
         self.assertIn("put app01's own OTel key on the clipboard (it holds for 15 minutes, once):\n"
-                      "  ./kiz agent-key --copy otel app01\nThen paste it here and press Enter (it is not shown).\n"
+                      "  ./kiz agent-key --copy otel app01\nThen paste it here (it is not shown).\n"
                       "OTel key: ", r.stderr)
         self.assertNotIn("aa.bb", r.stderr)
 

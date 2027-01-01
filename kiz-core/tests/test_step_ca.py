@@ -490,6 +490,10 @@ class StepCaThroughComposeTest(unittest.TestCase):
         self.assertEqual(h.returncode, 0, run("logs", "step-ca", check=False).stdout[-2000:])
         tok = run("exec", "-T", "step-ca", "/kiz/token.sh", "app01").stdout.strip()
         self.assertRegex(tok, r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
+        # the line on a target goes on by itself once the pasted key is whole
+        whole = ["bash", "-c", 'source "$1"; kiz_otel_key_whole "$2"', "-", str(REPO / "scripts" / "otel-agent-setup.sh")]
+        self.assertEqual(subprocess.run([*whole, tok]).returncode, 0)
+        self.assertNotEqual(subprocess.run([*whole, tok[:-1]]).returncode, 0)
         # step-ca 0.30.2 logs the token of some refused requests (here: a certificate longer than 7 days). Tried
         # 2026-12-13: that token could not be used again; it is hidden anyway, in case another version differs
         root = run("exec", "-T", "step-ca", "cat", "/home/step/certs/root_ca.crt").stdout

@@ -406,6 +406,46 @@ kiz_on_target() (
 # functions, and base64 on its stdin: the arguments of every other program are in ps for every user to read. Not
 # Wazuh's manage_agents with the key after -i, for the same reason.
 
+# kiz_read_key <tty> <question> <check>: a key pasted on that terminal, hidden, on stdout for the caller. The screen says so at
+# the first character: a hidden paste that changed nothing on the screen looked lost (2027-01-01). Enter ends it, or
+# a second with nothing more once <check> <key> says the key is whole: a slow connection may stop in the middle of a
+# paste. The same code in each line that asks for a key (tests/test_key_paste.py).
+kiz_read_key() (
+  key="" c="" saved="" got="" said="" rc=0
+  exec 7< "$1" || exit 0
+  trap 'if [[ -n "$saved" ]]; then stty "$saved" <&7 2>/dev/null; fi' EXIT
+  trap 'exit 130' INT TERM HUP
+  # before the question, so that nothing typed after it shows; -icanon: characters come before Enter
+  if [[ -t 7 ]] && ! { saved="$(stty -g <&7)" && stty -echo -icanon min 1 time 0 <&7; }; then
+    echo "This terminal cannot hide what is pasted (stty, above), so the key was not asked for and nothing was changed." >&2
+    exit 1
+  fi
+  printf '%s' "$2" >&2
+  while :; do
+    rc=0
+    IFS= read -r -s -n 1 ${got:+-t 1} c <&7 || rc=$?
+    if (( rc > 128 )); then   # a second with nothing more
+      if "$3" "${key//[[:space:]]/}"; then break; fi
+      if [[ -z "$said" ]]; then
+        said=1
+        printf ' (only part of a key so far: paste the rest, or press Enter to stop)' >&2
+      fi
+      continue
+    fi
+    if (( rc != 0 )) || [[ -z "$c" ]]; then break; fi
+    if [[ -z "$got" && "$c" != [[:space:]] ]]; then
+      got=1
+      printf 'received. Working on it: this can take a minute or two' >&2
+    fi
+    key+="$c"
+  done
+  echo >&2
+  printf '%s' "$key"
+)
+
+# kiz_wazuh_key_whole <key>: base64 of a line that ends with the 64 hex digits
+kiz_wazuh_key_whole() { [[ "$(base64 -d <<< "$1" 2>/dev/null)" =~ ^[0-9]+\ [^\ ]+\ any\ [0-9a-f]{64}$ ]]; }
+
 # kiz_wazuh_ask_key <name>: the key, pasted here hidden, on stdout for the caller (never on the screen). Asked on
 # every run, before anything is installed: a kept old key would leave the agent rejected while this line says it runs.
 kiz_wazuh_ask_key() (
@@ -415,10 +455,9 @@ kiz_wazuh_ask_key() (
   # shown on the target: "your PC" alone read as "run it here" (2026-11-15), so it names this machine
   echo "On your PC (not here on ${here:-this server}), in the kiz folder, put $name's Wazuh key on the clipboard:" >&2
   echo "  ./kiz agent-key --copy wazuh $name" >&2
-  echo "Then paste it here and press Enter (it is not shown)." >&2
-  printf 'Wazuh key: ' >&2   # the place to paste comes last: after the explanation, it was not seen (2026-11-15)
-  IFS= read -rs key < "$tty" || true
-  echo >&2
+  echo "Then paste it here (it is not shown)." >&2
+  # the place to paste comes last: after the explanation, it was not seen (2026-11-15)
+  key="$(kiz_read_key "$tty" 'Wazuh key: ' kiz_wazuh_key_whole)"
   if [[ -z "$key" ]]; then
     echo "Nothing was pasted, so nothing was changed. Copy it again with ./kiz agent-key --copy wazuh $name on your PC, then run this line again." >&2
     exit 1
