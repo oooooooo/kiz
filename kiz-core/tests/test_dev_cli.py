@@ -2600,7 +2600,7 @@ class DevLightsailTest(unittest.TestCase):
         self.assertIn("Lightsail console's browser SSH", r.stdout)
 
     def test_a_restored_spare_private_key_left_on_this_pc_is_refused(self):
-        # README's lost-key steps put it back as ~/.ssh/kiz-restore: forgotten there, one PC holds both keys
+        # docs/guide.md's lost-key steps put it back as ~/.ssh/kiz-restore: forgotten there, one PC holds both keys
         home = Path(self.tmp.name) / "home"
         (home / ".ssh").mkdir(parents=True)
         (home / ".ssh" / "kiz-restore").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nx\n")

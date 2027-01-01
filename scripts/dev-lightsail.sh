@@ -176,7 +176,7 @@ cmd_deploy() {
     [[ -f "$BACKUP_FILE" ]] || die "no spare public key at $BACKUP_FILE. kiz server takes only your key and a spare one, so a lost key would lock it. Make one, then move its private key off this PC (a USB drive, a password manager): ssh-keygen -t ed25519 -f $(printf '%q' "${BACKUP_FILE%.pub}")   (or set KIZ_BACKUP_KEY_FILE)"
     # one stolen PC must not hold both keys
     [[ ! -e "${BACKUP_FILE%.pub}" ]] || die "${BACKUP_FILE%.pub} is still on this PC: move the spare private key off it (a USB drive, a password manager), then run this again"
-    # the copy README's lost-key steps put back, if it was not removed after
+    # the copy docs/guide.md's lost-key steps put back, if it was not removed after
     [[ ! -e "$HOME/.ssh/kiz-restore" ]] || die "$HOME/.ssh/kiz-restore is still on this PC: it is the spare private key put back after a lost key. Remove it (rm ~/.ssh/kiz-restore), then run this again"
     local key backup ip
     key="$(one_key "$KEY_FILE")" || die "$KEY_FILE does not look like one SSH public key (ssh-ed25519, ecdsa-sha2-nistp*, ssh-rsa)"

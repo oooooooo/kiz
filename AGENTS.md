@@ -144,7 +144,7 @@ kiz は「傷（kizu）」「気づく（kizuku）」「築く（kizuku）」か
 - ダッシュボードの右下の表示（動いている版と `/source` へのリンク）は消さない（AGPL-3.0 の第 13 条）。
 - Zabbix、Wazuh、Trivy などは公式のイメージと公式のリポジトリから取得して、そのまま使う。改変したイメージを作らない。イメージや AMI にまとめて配らない（GPL / AGPL の義務がかかる）。
 - ほかのソフトのコードを kiz のリポジトリに写さない。特に wazuh-docker などの GPLv2 だけのコードは、AGPL-3.0 と混ぜられない。やりとりは API、ネットワーク、コマンドの呼び出しだけにする。
-- 新しいソフトやデータを使うときは、README の「ライセンス」の表に足す。製品の名前やロゴに Zabbix、Wazuh の商標を使わない。
+- 新しいソフトやデータを使うときは、[docs/licenses.md](docs/licenses.md) の表に足す。製品の名前やロゴに Zabbix、Wazuh の商標を使わない。
 
 ### コマンド
 
@@ -179,7 +179,7 @@ kiz は「傷（kizu）」「気づく（kizuku）」「築く（kizuku）」か
 
 ## 開発の流れ
 
-人向けの開発の説明は [docs/development.md](docs/development.md)。利用者と決めたことは [docs/decisions.md](docs/decisions.md)（変えるときは利用者に聞く）、その理由と実機で確かめたことは [docs/decision-reasons.md](docs/decision-reasons.md)（同じ番号）、セキュリティの道具を入れた・入れない理由は [docs/security-tools.md](docs/security-tools.md)。監視の道具の比べと、kiz server の部品ごとのメモリとディスクの実測は [docs/monitoring-tools.md](docs/monitoring-tools.md)。利用者向けの [README.md](README.md) には、開発の話（`./dev`、開発用 EC2、Mac）と、部品の中身（コンテナ名、Zabbix・Wazuh の仕組み）を書かない。
+人向けの開発の説明は [docs/development.md](docs/development.md)。利用者と決めたことは [docs/decisions.md](docs/decisions.md)（変えるときは利用者に聞く）、その理由と実機で確かめたことは [docs/decision-reasons.md](docs/decision-reasons.md)（同じ番号）、セキュリティの道具を入れた・入れない理由は [docs/security-tools.md](docs/security-tools.md)。監視の道具の比べと、kiz server の部品ごとのメモリとディスクの実測は [docs/monitoring-tools.md](docs/monitoring-tools.md)。利用者向けの文書は、短い [README.md](README.md)（はじめかたとダッシュボードの見方）、詳しい手順の [docs/guide.md](docs/guide.md)、仕組みの [docs/how-it-works.md](docs/how-it-works.md) に分ける。README.md には、開発の話（`./dev`、開発用 EC2、Mac）と、部品の中身（コンテナ名、Zabbix・Wazuh の仕組み）を書かない。
 
 ```shell
 ./dev test               # ユニットテスト（kiz-core/tests。本物の Betterleaks、Trivy、git filter-repo も：github.com、Trivy のデータベース、Docker、uvx か pipx が要る。道具が無いテストは飛ばさずに失敗する）、shellcheck、zizmor、Bandit、秘密の値と脆弱性の検査
