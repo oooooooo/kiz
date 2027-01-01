@@ -473,6 +473,7 @@ class ScanStopsBeforeTheTargetChangesTest(unittest.TestCase):
         out = docker("exec", self.lab.manager, "/var/ossec/bin/manage_agents", "-a", "any", "-n", HOST).stdout
         agent_id = re.search(r"Agent added with ID (\d+)", out)[1]
         try:
+            time.sleep(5)   # right after an add the manager does not always know the ID yet
             key = self.lab.key_of(agent_id)
             r = self.lab.scan()
             self.assertEqual(r.returncode, 1, r.stderr)

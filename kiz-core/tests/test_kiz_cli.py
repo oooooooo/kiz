@@ -3917,7 +3917,10 @@ case "$1" in
           echo "$id $5 $(openssl rand -hex 32)" >> "$st/keys"; echo "Agent added with ID $id." ;;
       -r) [[ "$3" == "${REMOVE_FAIL:-}" ]] && { echo "ERROR: could not remove"; exit 1; }
           grep -v "^$3 " "$st/keys" > "$st/keys.new" || true; mv "$st/keys.new" "$st/keys"; echo "Agent '$3' removed." ;;
-      -j) line="$(grep "^$4 " "$st/keys")" || { echo '{"error":1,"message":"Invalid agent ID"}'; exit 0; }
+      -j) # right after an add, Wazuh at times does not know the ID yet (2 of 25 on 4.14.10, 2027-01-01): KEY_LATE times
+          asked="$(grep -c "manage_agents -j" "$st/calls")"
+          (( asked <= ${KEY_LATE:-0} )) && { echo "{\"error\":70,\"message\":\"Invalid ID '$4' given. ID is not present\"}"; exit 1; }
+          line="$(grep "^$4 " "$st/keys")" || { echo '{"error":1,"message":"Invalid agent ID"}'; exit 0; }
           read -r id name hex ip <<< "$line"
           [[ -n "${BAD_KEY:-}" ]] && hex="$BAD_KEY"
           printf '{"error":0,"data":"%s"}\n' "$(printf '%s %s %s %s' "$id" "$name" "${ip:-any}" "$hex" | base64 -w0)" ;;
@@ -3998,6 +4001,22 @@ class AgentKeyWazuhTest(unittest.TestCase):
         # the key's hash, not the key: the record says which key kiz handed out
         self.assertEqual((self.st / "kiz-keyed" / id_).read_text(), self.record(id_, "app01", hexkey))
         self.assertIn("manage_agents -a any -n app01", self.calls())
+
+    def test_a_key_the_manager_does_not_know_at_once_is_asked_for_again(self):
+        r = self.run_it("--print", "wazuh", "app01", KEY_LATE="2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        id_, hexkey = self.agents()["app01"]
+        self.assertEqual(self.decoded(r.stdout), f"{id_} app01 any {hexkey}")
+        self.assertEqual(self.calls().count("manage_agents -a"), 1)
+
+    def test_a_key_the_manager_never_gives_stops(self):
+        (self.root / "bin").mkdir()
+        (self.root / "bin" / "sleep").write_text("#!/bin/sh\n")
+        (self.root / "bin" / "sleep").chmod(0o755)
+        r = self.run_it("--print", "wazuh", "app01", KEY_LATE="1000", PATH=f"{self.root / 'bin'}:{os.environ['PATH']}")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("did not give the key of app01 (ID 001)", r.stderr)
 
     def test_an_agent_kiz_made_keeps_its_key(self):
         first = self.run_it("--print", "wazuh", "app01")

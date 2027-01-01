@@ -67,13 +67,18 @@ CHECK_SH='set -e
 h="$(sha256sum | cut -d " " -f 1)"
 if [ -f "$1/$2" ] && [ "$(cat "$1/$2")" = "$3 $h" ]; then echo kiz; else echo other; fi'
 
-# kiz_wazuh_line <id> <name>: the agent's key (base64) and its client.keys line, as "<base64> <line>" on stdout, as
+# kiz_wazuh_line <id> <name> [<seconds>]: the agent's key (base64) and its client.keys line, as "<base64> <line>" on stdout, as
 # the manager has them. Its shape is not checked here: a registration kiz did not make may hold an address instead of
 # "any", and it must still be judged and removed (kiz_wazuh_shape checks a key before it is handed out).
+# <seconds>: asked again for that long; right after an add, Wazuh at times says the ID is not present yet.
 kiz_wazuh_line() {
-  local id="$1" name="$2" out b64 line re
-  out="$("${m[@]}" /var/ossec/bin/manage_agents -j -e "$id" </dev/null 2>/dev/null)" ||
-    die_cmd "kiz server's Wazuh did not give the key of $name (ID $id). Whether kiz server's parts run:" "./kiz status"
+  local id="$1" name="$2" left="${3:-0}" out b64 line re
+  until out="$("${m[@]}" /var/ossec/bin/manage_agents -j -e "$id" </dev/null 2>/dev/null)"; do
+    (( left > 0 )) ||
+      die_cmd "kiz server's Wazuh did not give the key of $name (ID $id). Whether kiz server's parts run:" "./kiz status"
+    left=$((left - 1))
+    sleep 1
+  done
   re='^[[:space:]]*\{"error":[[:space:]]*0,[[:space:]]*"data":[[:space:]]*"([A-Za-z0-9+/]+=*)"[[:space:]]*\}[[:space:]]*$'
   [[ "$out" =~ $re ]] || die "kiz server's Wazuh gave the key of $name (ID $id) in a form kiz does not know, so it is not handed out."
   b64="${BASH_REMATCH[1]}"
@@ -172,7 +177,7 @@ kiz_wazuh_key() {
   re='Agent added with ID ([0-9]{3,8})\.'
   [[ "$out" =~ $re ]] || die "kiz server's Wazuh added the agent $name but did not say its ID. Run this again: kiz makes it again."
   id="${BASH_REMATCH[1]}"
-  got="$(kiz_wazuh_line "$id" "$name")" || exit 1
+  got="$(kiz_wazuh_line "$id" "$name" 15)" || exit 1
   b64="${got%% *}" line="${got#* }" got=""
   kiz_wazuh_shape "$id" "$name" "$line"
   printf '%s\n' "$line" | "${m[@]}" sh -c "$RECORD_SH" sh "$KEYED" "$id" "$name" >/dev/null ||
