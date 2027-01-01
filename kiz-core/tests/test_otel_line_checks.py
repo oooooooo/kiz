@@ -839,6 +839,7 @@ WantedBy=timers.target
         if keep_server:
             (d / "server").write_text(server)
         (d / "hosts").write_text("10.9.9.9 kiz-ca\n")
+        self.hosts_before = (d / "hosts").stat()
         b = d / "bin"
         b.mkdir()
         (b / "getent").write_text(
@@ -865,6 +866,15 @@ WantedBy=timers.target
                 self.assertEqual(stat.S_IMODE(hosts.stat().st_mode), 0o644)
                 self.assertEqual(sorted(f.name for f in hosts.parent.iterdir()),
                                  ["bin", "hosts", "program", "server"])   # no hosts.new left
+
+    def test_the_look_up_writes_nothing_when_the_address_is_the_same(self):
+        # each write below /etc is a High alert of Falco's ("Write below etc"): one an hour hid the real ones
+        for server, v4 in (("10.9.9.9", ""), ("kiz.example", "10.9.9.9 STREAM\n")):
+            with self.subTest(server=server):
+                _, hosts = self.look_up(server, v4)
+                now = hosts.stat()
+                self.assertEqual((now.st_ino, now.st_mtime_ns), (self.hosts_before.st_ino, self.hosts_before.st_mtime_ns))
+                self.assertEqual(sorted(f.name for f in hosts.parent.iterdir()), ["bin", "hosts", "program", "server"])
 
     def test_the_look_up_stops_when_it_cannot_read_kiz_server_s_name(self):
         r, hosts = self.look_up("kiz.example", keep_server=False)

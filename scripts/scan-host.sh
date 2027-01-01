@@ -1133,7 +1133,13 @@ elif ! $local_scan; then
     read -r otel_ca_port otel_otlp_port < <(awk -F'\t' '$1 == "otel-ports" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ {p = $2 " " $3} END {print (p == "" ? "9000 4318" : p)}' <<< "$olist")
     ostate="$(awk -F'\t' -v h="$host" '$1 == "otel" && $2 == h {print $3; exit}' <<< "$olist")"
     case "$ostate" in
-      ok) otel_state=active ;;
+      ok) otel_state=active
+        # set up before 2027-01-02: its hourly look-up of kiz server's address writes the file even when it is the same
+        look_up="$(r 'cat /opt/kiz-otel/bin/kiz-otel-hosts 2>/dev/null' || true)"
+        if [[ -n "$look_up" && "$look_up" != *"the same address"* ]]; then
+          warn "The Collector of $host works, but writes below /etc each hour, which Falco tells as a High alert. Its line again stops that (below)."
+          lacking+=(otel)
+        fi ;;
       expired) otel_state=stopped
         warn "the certificate the Collector of $host sends with has ended (it was not renewed for 5 days or more: $host was off, or could not reach kiz's CA), so kiz server takes no values from it. Its line again gives it a new one, with a new key (below)."
         lacking+=(otel) ;;

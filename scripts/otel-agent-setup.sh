@@ -427,6 +427,7 @@ if [ -z "$addr" ]; then
   echo "kiz server's name $name is not found now: the renewal uses the address found before" >&2
   exit 0
 fi
+if [ "$(cat "$e/hosts" 2>/dev/null)" = "$addr kiz-ca" ]; then exit 0; fi   # the same address: no write below /etc, which Falco tells
 printf '%s kiz-ca\n' "$addr" > "$e/hosts.new"
 chmod 0644 "$e/hosts.new"
 mv -f "$e/hosts.new" "$e/hosts"

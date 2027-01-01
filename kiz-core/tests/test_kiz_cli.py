@@ -1329,6 +1329,8 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
                                                '[[ "$*" == *"command -v sudo"* ]] && { echo "${TARGET_SUDO:-yes}"; exit 0; }\n'
                                                # what the CrowdSec line put on the target ($CROWDSEC_STAMP)
                                                '[[ "$*" == *kiz-crowdsec/kiz-stamp* ]] && { printf "%s" "${CROWDSEC_STAMP-}"; exit 0; }\n'
+                                               # the look-up the Collector's line wrote on the target ($OTEL_LOOK_UP)
+                                               '[[ "$*" == *bin/kiz-otel-hosts* ]] && { printf "%s" "${OTEL_LOOK_UP-}"; exit 0; }\n'
                                                # the unit the Falco line wrote on the target ($FALCO_UNIT)
                                                '[[ "$*" == *system/kiz-falco.service* ]] && { printf "%s" "${FALCO_UNIT-}"; exit 0; }\n'
                                                'exec bash -o pipefail -c "$c"\n')
@@ -1970,6 +1972,20 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
     def test_two_machines_sending_as_one_server_are_said(self):
         r = self.scan(agent="active", OTEL="otel\\tbatch01\\tok\\notel-machines\\tbatch01\\t2\\notel-hosts: complete\\n")
         self.assertIn("2 machines have sent values as batch01", r.stderr)
+
+    def test_a_collector_whose_look_up_writes_each_hour_gets_the_line_again(self):
+        setup = (REPO / "scripts" / "otel-agent-setup.sh").read_text()
+        now = setup[setup.index("<<'HOSTS'\n") + 9:setup.index("\nHOSTS\n")]
+        before = "".join(x for x in now.splitlines(True) if "the same address" not in x)   # as published first
+        self.assertNotEqual(before, now)
+        r = self.scan(agent="active", OTEL_LOOK_UP=before)
+        self.assertIn("The Collector of batch01 works, but writes below /etc each hour, which Falco tells as a High alert", r.stderr)
+        self.assertIn("sudo env OTEL_HOSTNAME=batch01 ", r.stderr)
+        for fine in (now, ""):   # this kiz's; or kiz could not read it
+            with self.subTest(fine=fine[:10]):
+                r = self.scan(agent="active", OTEL_LOOK_UP=fine)
+                self.assertNotIn("writes below /etc", r.stderr)
+                self.assertNotIn("sudo env OTEL", r.stderr)
 
     def test_when_kiz_server_cannot_say_whether_the_collector_sends_no_line_is_given(self):
         for env in ({"OTEL_FAIL": "1"}, {"OTEL": "otel\\tbatch01\\tok\\n"}):
