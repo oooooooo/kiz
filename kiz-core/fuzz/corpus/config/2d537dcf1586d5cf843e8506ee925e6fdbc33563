@@ -1,0 +1,9 @@
+# ki-
+[notify.channels.veams-]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+ #
+[notify.channels.sla]
+# t.teams-sec]
+type= "teams_workflow"
+url = "${TEAMS_SEC_URL}"

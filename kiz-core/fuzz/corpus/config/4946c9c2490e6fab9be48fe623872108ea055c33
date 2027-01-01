@@ -1,0 +1,8 @@
+# --------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#m-sec
+[[notify.routes]]
+category = [222]

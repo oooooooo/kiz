@@ -1,0 +1,1 @@
+{"status": "firing", "labels": {"ertgroup0": "ost", "alertname": "KizDiskSpaceLow","ho": "i", "severity": "high", "mountpoint": "rw"}, "an": "/"}

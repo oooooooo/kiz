@@ -1,0 +1,35 @@
+# Secrets and per-site settings — never commit
+.env
+.env.*
+compose/notify.generated.yml
+compose/wazuh-dashboard.generated.yml
+compose/wazuh-manager.generated.conf
+config/kiz.toml
+# lists of folders and regions kiz kept before 2026-11-15 (server names): a PC may still have them
+config/scan-local.txt
+config/scan-local.txt.*
+config/.scan-local.lock
+config/.wazuh-agents.lock
+config/scan-hosts/
+config/scan-aws/
+.kiz-server
+
+# Fetched at install time
+vendor/
+
+__pycache__/
+*.pyc
+.DS_Store
+.scan.*/
+
+# Editor settings (personal)
+.vscode/
+# ./kiz install: Wazuh's certificate tool while it is checked (scripts/install-certs.sh)
+.kiz-certs.*/
+# ./kiz self-scan: kiz's files and kiz-core's image while they are scanned
+.selfscan.*/
+
+mise.local.toml
+
+# ./dev mutate: mutmut's results, kept so the next run tests again only what changed
+/mutants/

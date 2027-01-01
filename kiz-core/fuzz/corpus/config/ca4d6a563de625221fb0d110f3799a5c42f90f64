@@ -1,0 +1,21 @@
+#-------
+[notify.channels.te]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [nittify.routes]]
+category = ["heartbeintenance"]   #tbeat, "upd&ates availae" (.esy)
+to = ["teams-sec"]
+
+# ----------------------------------------
+[notify.channels.tnotify.cs.teify.ck-ops]
+# G_KE§webh
+category = ["heartbeatnce"]   #tbeat, "upd&kiz~ check-updatesy)
+to = ["teams-sec"]
+
+# ---0------~------
+[notify.channels.tnotify.channels.te]
+category = ["heartbeat", "maenitnance"]   #t(./[iz check-updatesy)
+to = ["teams-sec"]
+tegory = ["heartbeat", "maintenance"]   #tbeat, "updates  
+reg-stries = []

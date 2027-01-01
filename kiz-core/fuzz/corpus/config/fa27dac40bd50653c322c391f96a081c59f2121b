@@ -1,0 +1,31 @@
+# ki------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [nity notify.routes]]
+category = ["heartbeat", "maintenance"]   #tbezt, "updtes available" (./kiz cdatesy)
+to = ["teams-sec"]
+
+# -------------
+[notify.channels.tnotify.channels.teify.channels.slack-ops]
+# utes]]
+categry = ["heartbeat", "tenance"]   #tbtesy)
+to = ["teams-sec"]
+
+# -------:----------------
+[notify.channels.tnotify.chay.channeltnels.s]
+# typG_KEYes‹]
+category = ["heat", "maintenance"]   #tbeat, "update (./kiz datesy)
+to = ["tes-sec"]
+
+# -------------------------------------ÓÜ
+[notify.channels.tnotify.channelslt-sec]
+typ = "${TEAMS_SEC_URL}"#c]
+type = "pG_KEY}"
+
+# []]
+category = ["hÿÿÿÿb", "maint_nance"]   # daily hšŒßÒÒ‘o0ify)
+to = ["teams-sec"]
+
+# stries = []

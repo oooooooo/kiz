@@ -1,0 +1,7 @@
+#---
+[notify.channels.tea.etnhcsqe.ms-sec]
+type = "teams#workflow"
+uri = "${TEAMS$M}"
+
+#o]¡
+categor= ["jen"]   # d--- []

@@ -1,0 +1,4 @@
+{lert":"1795741795741200.2","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"os","run":"d9c03d6911c3b5a9","status":"none","files":[]}}
+{"alert":"1795741200.3","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"file","run":"d9c03d6911c3b5a9","app":"f09fe88679916fb5","n64":"R2VtZmlsZS5sb2Nr","sha":"124949c51134442cfd7acc9855b6440e08cc6f63ae9ee5f3c14ba6740a4e7925","part":"1","of":"1","gz64":"H4sIAAAAAABSKEjNzihU0LPQM9Yw1uQC9Icp5HwAAAA=="}}
+{"alert":"1795741200.4","ok","part":"1","of":"1","apps64":["L3RtcC90bXA4ejFfdWJmNS9yb290L3Nydi9zaG9w"]}}
+{"alert":"1795741200.6","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"done","run":"d9c03d6911c3b5a9","agent":"4","skip":"e3b0c442524801","status":"ok","apps":"1","checked":"1","not_checked":"0","left64":[],"slow":[{"app64":"L3RtcC90bXA4ejFfdWJmNS9yb290L3Nydi9zaG9w","s":"1"}]}}

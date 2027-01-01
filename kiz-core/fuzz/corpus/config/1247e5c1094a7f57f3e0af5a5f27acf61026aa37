@@ -1,0 +1,9 @@
+# ki--------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [nothannels.sl---3-----------
+[[notify.routes]]
+severity = ["côical"]
+to = ["teams-sec"]       #1sec››››››››› Secrets 

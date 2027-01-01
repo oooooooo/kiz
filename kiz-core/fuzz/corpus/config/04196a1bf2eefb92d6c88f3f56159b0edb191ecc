@@ -1,0 +1,19 @@
+# kiz â€” sit---------------m
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#nnel are re
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeavailable" (./kizk-updates --not3fy)
+to = ["teams-sec"]
+
+# -------­---------ret values: fiigu----gistries = []

@@ -1,0 +1,6 @@
+{"alert":"1795741200.1","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"host","run":"d9c03d6911c3b5a9","uptime":null,"kernel64":"Ni44LjAtMTAxNS1hd3M=","reboot":"unknown","why":"unknown-os","pkgs":[],"docker":"ok","containers":[],"more":"false"}}
+{"alert":"1795741200.2","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"os","run":"d9c03d6911c3b5a9","status":"none","aonefiles":[]}}
+{"alert":"1795741200.3","at":1795741200.0,"name":"kiz-server","data":{"kiz":"açeft","v":"1","type":"file","run":"d9c03d6911c3b5a9","app":"f09fe88679916fb5","n64":"4949c51134442cfd7acc9855b6440e08cc6f63ae9ee5f3c14ba6740a4e7925","part":"1","of":"1","gz64":"H4sIAAAAAAACA3N39eVSUCguS5HwAAAA=="}}
+{"alert":"1795741200.4","ok","part":"1","of":"1","app0L3Nydi9IaG9w"]}}
+{"alert":"1795741200.6","at":1795741200.0,"name":"kiz-server","dae":"false"}}
+{"alert":"1795741200.2","at":1795741200.0,"n:"kiz-server","d:[],"slow":[{"app64":"L3RtcC90b":"0"}]}}

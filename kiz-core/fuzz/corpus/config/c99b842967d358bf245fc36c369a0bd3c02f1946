@@ -1,0 +1,11 @@
+#b----------
+[notify.channels.teams-sec]
+type = "ts_workflow"
+url = "L}"
+
+#
+lang ="ja"
+#acring .
+heartbeat_time = "100"
+
+#

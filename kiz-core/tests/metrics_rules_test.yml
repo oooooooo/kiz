@@ -1,0 +1,406 @@
+# vmalert-tool unittest of compose/vmalert/rules.yml (tests/test_metrics_rules.py runs it in Docker).
+# The thresholds are Zabbix 8.0's "Linux by Zabbix agent active" (what kiz alerts on today): a disk over 80% for
+# 5 minutes is warning, over 90% high, the same for inodes; memory over 90% for 5 minutes high; no values for 30
+# minutes high, until values come again.
+rule_files: [/rules/rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a disk over 80% for 5 minutes is warning, over 90% high; a read-only one and the reserved blocks do not count
+    interval: 1m
+    input_series:
+      # / : used 85 of used+free 100 (df's Use%), then 95; the reserved blocks are not the user's
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="used"}'
+        values: '85x10 95x10'
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="free"}'
+        values: '15x10 5x10'
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="reserved"}'
+        values: '50x20'
+      # a read-only disk is always full (an image, a snapshot): nothing to free
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/snap/core",mode="ro",state="used"}'
+        values: '100x20'
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/snap/core",mode="ro",state="free"}'
+        values: '0x20'
+      # 79%: below the line
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/data",mode="rw",state="used"}'
+        values: '79x20'
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/data",mode="rw",state="free"}'
+        values: '21x20'
+    alert_rule_test:
+      - eval_time: 4m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts: []
+      - eval_time: 6m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "85", threshold: "80"}
+      - eval_time: 18m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "95", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+
+  - name: a disk that goes back under the line is no problem any more
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="used"}'
+        values: '85x10 50x10'
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="free"}'
+        values: '15x10 50x10'
+    alert_rule_test:
+      - eval_time: 15m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts: []
+
+  # Zabbix checks the lowest free share of the last 5 minutes (min(pfree,5m) < 20): one reading over the line says
+  # it at once, and it stays until that reading is 5 minutes old
+  - name: inodes over 80% in the last 5 minutes are warning, over 90% high
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_inodes_usage{host_name="kiz-server",mountpoint="/",mode="rw",state="used"}'
+        values: '50x2 81x8 91x10'
+      - series: 'system_filesystem_inodes_usage{host_name="kiz-server",mountpoint="/",mode="rw",state="free"}'
+        values: '50x2 19x8 9x10'
+      - series: 'system_filesystem_inodes_usage{host_name="kiz-server",mountpoint="/snap/core",mode="ro",state="used"}'
+        values: '100x20'
+      - series: 'system_filesystem_inodes_usage{host_name="kiz-server",mountpoint="/snap/core",mode="ro",state="free"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 2m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts: []
+      - eval_time: 3m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "81", threshold: "80"}
+      - eval_time: 6m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "81", threshold: "80"}
+      - eval_time: 18m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "91", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "91", threshold: "90"}
+
+  - name: memory over 90% for 5 minutes is high (used = total - available, as Zabbix's vm.memory.util)
+    interval: 1m
+    input_series:
+      - series: 'system_memory_limit_bytes{host_name="kiz-server"}'
+        values: '1000x20'
+      - series: 'system_linux_memory_available_bytes{host_name="kiz-server"}'
+        values: '150x5 50x15'
+      # the page cache counts as used in "used" but is available: not a reason
+      - series: 'system_memory_usage_bytes{host_name="kiz-server",state="used"}'
+        values: '990x20'
+    alert_rule_test:
+      - eval_time: 9m
+        groupname: kiz-host
+        alertname: KizMemoryHigh
+        exp_alerts: []
+      - eval_time: 11m
+        groupname: kiz-host
+        alertname: KizMemoryHigh
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizMemoryHigh, host_name: kiz-server, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+
+  - name: no values for 30 minutes is high, and stays until values come again (Zabbix's nodata does)
+    interval: 1m
+    input_series:
+      # values for 10 minutes, none for 2 hours, then again
+      - series: 'system_memory_usage_bytes{host_name="web-01",state="used",scope_version="0.166.0"}'
+        values: '1x10 _x120 1x10'
+      # the Collector was upgraded on another server: its series has a new label, the server is not silent
+      - series: 'system_memory_usage_bytes{host_name="web-02",state="used",scope_version="0.165.0"}'
+        values: '1x10'
+      - series: 'system_memory_usage_bytes{host_name="web-02",state="used",scope_version="0.166.0"}'
+        values: '_x10 1x130'
+    alert_rule_test:
+      - eval_time: 35m
+        groupname: kiz-host
+        alertname: KizHostSilent
+        exp_alerts: []
+      - eval_time: 45m
+        groupname: kiz-host
+        alertname: KizHostSilent
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizHostSilent, host_name: web-01, severity: high}
+            exp_annotations: {minutes: "35"}
+      - eval_time: 125m
+        groupname: kiz-host
+        alertname: KizHostSilent
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizHostSilent, host_name: web-01, severity: high}
+            exp_annotations: {minutes: "115"}
+      - eval_time: 135m
+        groupname: kiz-host
+        alertname: KizHostSilent
+        exp_alerts: []
+
+  - name: exactly 80% is not over the line, and a dip under it starts the 5 minutes again
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="used"}'
+        values: '80x10 85x3 70 85x10'
+      - series: 'system_filesystem_usage_bytes{host_name="kiz-server",mountpoint="/",mode="rw",state="free"}'
+        values: '20x10 15x3 30 15x10'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts: []
+      # over the line from 11m to 14m (a x n is n + 1 values), under at 15m, over again from 16m: 5 minutes at 21m
+      - eval_time: 20m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts: []
+      - eval_time: 21m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "85", threshold: "80"}
+
+  - name: memory back under the line is no problem any more
+    interval: 1m
+    input_series:
+      - series: 'system_memory_limit_bytes{host_name="kiz-server"}'
+        values: '1000x30'
+      - series: 'system_linux_memory_available_bytes{host_name="kiz-server"}'
+        values: '50x10 500x20'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kiz-host
+        alertname: KizMemoryHigh
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizMemoryHigh, host_name: kiz-server, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+      - eval_time: 12m
+        groupname: kiz-host
+        alertname: KizMemoryHigh
+        exp_alerts: []
+
+  - name: one reading of inodes over the line is said, and goes 5 minutes later
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_inodes_usage{host_name="kiz-server",mountpoint="/",mode="rw",state="used"}'
+        values: '50x2 85 50x15'
+      - series: 'system_filesystem_inodes_usage{host_name="kiz-server",mountpoint="/",mode="rw",state="free"}'
+        values: '50x2 15 50x15'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "85", threshold: "80"}
+      - eval_time: 7m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: kiz-server, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "85", threshold: "80"}
+      - eval_time: 9m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts: []
+
+  # kiz's own way in for the targets (otlp-gateway writes these two lines each minute, with no host_name:
+  # kiz_core/otlp_gateway.py). A target's series of the same name always has its host_name (the gateway sets it)
+  - name: the gateway's lines stopping for 5 minutes, then 5 more, says it stopped, on kiz server, until they come again
+    interval: 1m
+    input_series:
+      - series: 'kiz_otlp_gateway_up'
+        values: '1x5 _x14 1x5'
+      # a target sending a series of that name does not keep the alert away
+      - series: 'kiz_otlp_gateway_up{host_name="app01"}'
+        values: '1x25'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: kiz-parts
+        alertname: KizGatewayDown
+        exp_alerts: []
+      - eval_time: 17m
+        groupname: kiz-parts
+        alertname: KizGatewayDown
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-parts, alertname: KizGatewayDown, host_name: kiz-server, severity: high}
+      - eval_time: 21m
+        groupname: kiz-parts
+        alertname: KizGatewayDown
+        exp_alerts: []
+
+  - name: a gateway that never wrote is said after 5 minutes, not at the first look (kiz server just started)
+    interval: 1m
+    input_series:
+      - series: 'kiz_otlp_gateway_up{host_name="app01"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 1m
+        groupname: kiz-parts
+        alertname: KizGatewayDown
+        exp_alerts: []
+      - eval_time: 4m
+        groupname: kiz-parts
+        alertname: KizGatewayDown
+        exp_alerts: []
+      - eval_time: 6m
+        groupname: kiz-parts
+        alertname: KizGatewayDown
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-parts, alertname: KizGatewayDown, host_name: kiz-server, severity: high}
+
+  - name: the CA not answering for 5 minutes, then 5 more, says it, on kiz server; one answer is enough
+    interval: 1m
+    input_series:
+      - series: 'kiz_ca_up'
+        values: '1x3 0x14 1x5'
+      # a target's series of that name says nothing of kiz's CA
+      - series: 'kiz_ca_up{host_name="app01"}'
+        values: '1x25'
+    alert_rule_test:
+      - eval_time: 11m
+        groupname: kiz-parts
+        alertname: KizCaDown
+        exp_alerts: []
+      - eval_time: 14m
+        groupname: kiz-parts
+        alertname: KizCaDown
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-parts, alertname: KizCaDown, host_name: kiz-server, severity: high}
+      - eval_time: 20m
+        groupname: kiz-parts
+        alertname: KizCaDown
+        exp_alerts: []
+
+  - name: a CA that answered no at the start is said only after 10 minutes of no (it starts after the gateway)
+    interval: 1m
+    input_series:
+      - series: 'kiz_ca_up'
+        values: '0x2 1x10'
+    alert_rule_test:
+      - eval_time: 2m
+        groupname: kiz-parts
+        alertname: KizCaDown
+        exp_alerts: []
+      - eval_time: 10m
+        groupname: kiz-parts
+        alertname: KizCaDown
+        exp_alerts: []
+
+  # A target's Collector may send labels kiz does not expect (the gateway sets host_name only): a target that sends
+  # one disk as two series differing only in a label vmalert sets itself (severity) must not stop the rule, nor the
+  # alerts of the other servers (vmalert refuses a whole rule whose results repeat a label set)
+  - name: extra labels from one target do not stop the disk and memory alerts of another
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_usage_bytes{host_name="app01",mountpoint="/",mode="rw",state="used"}'
+        values: '95x10'
+      - series: 'system_filesystem_usage_bytes{host_name="app01",mountpoint="/",mode="rw",state="free"}'
+        values: '5x10'
+      - series: 'system_filesystem_usage_bytes{host_name="evil",mountpoint="/",mode="rw",state="used",severity="a"}'
+        values: '95x10'
+      - series: 'system_filesystem_usage_bytes{host_name="evil",mountpoint="/",mode="rw",state="free",severity="a"}'
+        values: '5x10'
+      - series: 'system_filesystem_usage_bytes{host_name="evil",mountpoint="/",mode="rw",state="used",severity="b"}'
+        values: '95x10'
+      - series: 'system_filesystem_usage_bytes{host_name="evil",mountpoint="/",mode="rw",state="free",severity="b"}'
+        values: '5x10'
+      - series: 'system_filesystem_inodes_usage{host_name="app01",mountpoint="/",mode="rw",state="used"}'
+        values: '95x10'
+      - series: 'system_filesystem_inodes_usage{host_name="app01",mountpoint="/",mode="rw",state="free"}'
+        values: '5x10'
+      - series: 'system_filesystem_inodes_usage{host_name="evil",mountpoint="/",mode="rw",state="used",alertname="x"}'
+        values: '95x10'
+      - series: 'system_filesystem_inodes_usage{host_name="evil",mountpoint="/",mode="rw",state="free",alertname="x"}'
+        values: '5x10'
+      - series: 'system_filesystem_inodes_usage{host_name="evil",mountpoint="/",mode="rw",state="used",alertname="y"}'
+        values: '95x10'
+      - series: 'system_filesystem_inodes_usage{host_name="evil",mountpoint="/",mode="rw",state="free",alertname="y"}'
+        values: '5x10'
+      - series: 'system_memory_usage_bytes{host_name="app01",state="used"}'
+        values: '95x10'
+      - series: 'system_memory_limit_bytes{host_name="app01"}'
+        values: '100x10'
+      - series: 'system_linux_memory_available_bytes{host_name="app01"}'
+        values: '5x10'
+      - series: 'system_memory_limit_bytes{host_name="evil",severity="a"}'
+        values: '100x10'
+      - series: 'system_memory_limit_bytes{host_name="evil",severity="b"}'
+        values: '100x10'
+      - series: 'system_linux_memory_available_bytes{host_name="evil",severity="a"}'
+        values: '5x10'
+      - series: 'system_linux_memory_available_bytes{host_name="evil",severity="b"}'
+        values: '5x10'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: app01, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "95", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: app01, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: evil, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "95", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: evil, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+      - eval_time: 8m
+        groupname: kiz-host
+        alertname: KizDiskInodesLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: app01, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "95", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: app01, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: evil, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "95", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskInodesLow, host_name: evil, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+      - eval_time: 8m
+        groupname: kiz-host
+        alertname: KizMemoryHigh
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizMemoryHigh, host_name: app01, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizMemoryHigh, host_name: evil, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}
+
+  # two series of one disk (an extra label, or the disk's device changed while the old series is still fresh): the
+  # fuller one counts, not the sum of both (95% and 60% would sum to 77.5%, below the line)
+  - name: two series of one disk are each judged and the fuller one alerts
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_usage_bytes{host_name="app03",mountpoint="/",mode="rw",state="used",device="/dev/a"}'
+        values: '95x10'
+      - series: 'system_filesystem_usage_bytes{host_name="app03",mountpoint="/",mode="rw",state="free",device="/dev/a"}'
+        values: '5x10'
+      - series: 'system_filesystem_usage_bytes{host_name="app03",mountpoint="/",mode="rw",state="used",device="/dev/b"}'
+        values: '60x10'
+      - series: 'system_filesystem_usage_bytes{host_name="app03",mountpoint="/",mode="rw",state="free",device="/dev/b"}'
+        values: '40x10'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kiz-host
+        alertname: KizDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: app03, mountpoint: /, mode: rw, severity: warning}
+            exp_annotations: {value: "95", threshold: "80"}
+          - exp_labels: {alertgroup: kiz-host, alertname: KizDiskSpaceLow, host_name: app03, mountpoint: /, mode: rw, severity: high}
+            exp_annotations: {value: "95", threshold: "90"}

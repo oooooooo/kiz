@@ -1,0 +1,5 @@
+<ossec_config>
+  <client>
+    <serizsrv</address></server>
+  </client>
+</ossec_config>

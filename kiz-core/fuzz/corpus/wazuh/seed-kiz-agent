@@ -1,0 +1,1 @@
+{"timestamp": "2026-11-16T01:00:00.000+0000", "id": "1793928076.1", "location": "command_kiz-agent", "rule": {"level": 3, "description": "kiz agent", "id": "100500", "groups": ["kiz_agent"]}, "agent": {"id": "005", "name": "kiz-server"}, "data": {"kiz": "agent", "kind": "host"}}

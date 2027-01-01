@@ -1,0 +1,15 @@
+# kial---------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# otify.channeaÍing
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeaa"]   # dailyotify)
+to = ["teams-sec"]
+# guage: ( J

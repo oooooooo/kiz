@@ -1,0 +1,43 @@
+# kiz server's own OpenTelemetry Collector (the official Core distribution, docs/decisions.md 82.): the host's
+# memory and disks, read from the host's / (mounted read-only at /hostfs), sent over OTLP to VictoriaMetrics on
+# kiz-metrics-in, the network only it and VictoriaMetrics share. The values are named after the server as the rules
+# and the ledger know it (kiz-server).
+receivers:
+  host_metrics:
+    root_path: /hostfs
+    collection_interval: 60s
+    scrapers:
+      memory:
+        metrics:
+          # total and available (MemTotal, MemAvailable): used = total - available, as Zabbix's vm.memory.util
+          system.memory.limit: {enabled: true}
+          system.linux.memory.available: {enabled: true}
+      filesystem:
+        # what is not a disk of the server: the kernel's own, Docker's layers, snaps
+        exclude_fs_types:
+          fs_types: [autofs, binfmt_misc, bpf, cgroup, cgroup2, configfs, debugfs, devpts, devtmpfs, fusectl,
+                     hugetlbfs, mqueue, nsfs, overlay, proc, procfs, pstore, rpc_pipefs, securityfs, squashfs,
+                     sysfs, tmpfs, tracefs, ramfs]
+          match_type: strict
+        exclude_mount_points:
+          mount_points: ["/var/lib/docker/.*", "/run/.*", "/snap/.*"]
+          match_type: regexp
+processors:
+  transform/host:
+    metric_statements:
+      - context: resource
+        statements: ['set(attributes["host.name"], "kiz-server")']
+  batch: {}
+exporters:
+  otlphttp/victoriametrics:
+    metrics_endpoint: http://victoriametrics:8428/opentelemetry/v1/metrics
+    compression: gzip
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [host_metrics]
+      processors: [transform/host, batch]
+      exporters: [otlphttp/victoriametrics]

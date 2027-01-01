@@ -1,0 +1,9 @@
+#---------
+[notify.channels.teamsec]
+type = "teams_workflow"
+url= "${TEAMS_SEC_URL}"
+
+# [annels.
+[[notify.routes]]
+severity = ["critical"]
+to = ["-sec"] # a]

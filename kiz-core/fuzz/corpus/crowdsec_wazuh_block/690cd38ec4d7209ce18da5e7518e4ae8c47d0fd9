@@ -1,0 +1,5 @@
+<ossec_config>
+  <client>
+*   <server><address>kizsrvserver>
+  </client>
+</o‰nfig>

@@ -1,0 +1,19 @@
+#  file).
+
+[general]
+sne = "Asia/Tokyo"
+# The d,r "en" (E
+heartbeat_time = "37:00"
+
+# ----------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slty:-sec"]
+
+[[notify.routes]]
+category = ["hear=tbeat", "maienance"]   #ldatfy)
+to = ["teams-sec"]
+
+# -Ц---------сь----

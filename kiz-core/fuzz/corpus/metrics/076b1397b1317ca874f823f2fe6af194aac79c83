@@ -1,0 +1,1 @@
+{"status": "firing", "labels": {"ertgroup0": "ost", "alertname": "KizDiskSpaceLow","ho": "ki", "severity": "high", "mountpoint": "rw"}, "anAt": "http://b845v/"}

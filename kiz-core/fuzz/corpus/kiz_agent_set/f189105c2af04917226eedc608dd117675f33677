@@ -1,0 +1,4 @@
+<!-- kiz-agent: begin (written by scripts/wazuh-agent-setup.sh) -->
+<ossec_confand">
+   <command>/opt/kiz-agent/kiz-agent</command>dle name
+<!z-a<,	t: end-->

@@ -1,0 +1,20 @@
+# Betterleaks settings for ./kiz scan kiz-server (secrets written in the apps' code).
+# The built-in rules, minus places where a secret is expected or is not the app's own code.
+# Only .env is skipped (docs/decisions.md 10.): .env.prd, .env.example and the like are read, since a real value
+# put in a sample or a production file next to the code is what this looks for. The file names in config/kiz.toml
+# [secrets] skip are added after these settings (scripts/lib/secrets-skip.sh, scripts/wazuh-agent-setup.sh).
+
+[extend]
+useDefault = true
+
+# Files of 1 MB or more are skipped too (./kiz scan kiz-server passes --max-target-megabytes 1): code is small,
+# big files are exports and dumps. The folders and file types below are the ones scripts/scan-host.sh leaves out
+# when it checks that kiz server can read each app before the scan (keep both in step).
+[[allowlists]]
+description = "dependencies, build output, caches; data folders and data files; .env, where secrets belong"
+paths = [
+  '''(^|/)(node_modules|vendor|\.git|\.venv|venv|site-packages|target|dist|build|__pycache__|\.cache|cache|coverage|\.bundle|\.pnpm-store|\.yarn|out|tmp|log|logs)/''',
+  '''(^|/)(uploads?|storage|data|backups?|files|public)/''',
+  '''\.(jsonl|ndjson|log|csv|tsv|dat|sql|dump|sqlite|sqlite3|db|xls|xlsx|parquet|pdf|png|jpe?g|gif|zip|gz|tar|wav|mp3|mp4)$''',
+  '''(^|/)\.env$''',
+]

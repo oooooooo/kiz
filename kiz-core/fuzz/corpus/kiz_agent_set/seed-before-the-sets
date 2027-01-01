@@ -1,0 +1,7 @@
+<!-- kiz-agent: begin (written by scripts/wazuh-agent-setup.sh) -->
+<ossec_config>
+  <wodle name="command">
+    <command>/opt/kiz-agent/kiz-agent</command>
+  </wodle>
+</ossec_config>
+<!-- kiz-agent: end -->

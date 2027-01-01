@@ -1,0 +1,871 @@
+#!/bin/bash
+# kiz agent: run as root by the Wazuh agent (command wodle kiz-agent, written by scripts/wazuh-agent-setup.sh), once a
+# night and at the agent's start. It finds the apps on this server, has Betterleaks look for secret values in each,
+# and prints lines that reach kiz server as Wazuh alerts (compose/wazuh-manager/kiz_rules.xml). For each value it
+# prints where it is and a keyed hash; the value itself never leaves this server (docs/decisions.md 18.).
+#
+#   - Betterleaks runs as the app folder's owner (root-owned folders: nobody), with no network and in a process
+#     namespace of its own (unshare -n -p), no capabilities and no extra groups: it reads only what that owner can
+#     read, and can send nothing anywhere.
+#   - Each value goes from Betterleaks (base64) through a pipe into sha256sum, inside HMAC-SHA256 with this server's
+#     own key (/var/lib/kiz-agent/key, root 600, never sent). No value is put in a file or a program's arguments;
+#     no here-string or heredoc carries one (bash up to 5.0 writes those to a temporary file).
+#   - It stops by its own deadline, before Wazuh's (30 minutes), names the apps it did not reach, and reaches those
+#     first the next time.
+#   - It always ends with 0 and prints nothing on stderr (Wazuh sends stderr too, as lines).
+#
+# The installed copy has KIZ_SUMS filled in (the sha256 of Betterleaks, its settings and the report template): Wazuh
+# checks this file's hash before each run (verify_sha256), and this file checks the rest.
+
+R=""                        # the file system's root (the tests: a folder)
+KIZ_SUMS=''                 # filled in by scripts/wazuh-agent-setup.sh: "<sha256>  <file>" lines
+KIZ_AGENT_EVERY=3600        # at most once an hour: the manager can make the agent restart, and each start runs it
+KIZ_AGENT_DEADLINE=1500     # seconds for the whole run (Wazuh's timeout is 1800)
+KIZ_AGENT_APP_SECONDS=600   # at most for one app
+KIZ_AGENT_FIND_SECONDS=300  # at most for finding the apps
+KIZ_AGENT_MAX_APPS=200      # at most in one run (the rest the next time)
+KIZ_AGENT_MAX_FOUND=200     # values sent for one app (more: said, not sent)
+KIZ_AGENT_LINE_BYTES=12000  # one line at most (kiz server keeps lines under 32 KB, measured with spaces and \u escapes)
+KIZ_AGENT_FILES_SECONDS=120 # at most for reading one app's lock, version and Docker files
+KIZ_AGENT_FILES_KB=65536    # what that read may write (the owner's side: more is not a whole look)
+KIZ_AGENT_FILE_BYTES=5242880  # one file at most (bigger: listed with its size, not sent)
+KIZ_AGENT_MAX_FILE_LINES=2000 # file lines in one run: the Wazuh agent keeps at most 5,000 events waiting to be sent
+# where apps are looked for; /root is not (nobody, who reads root's apps, could read nothing there)
+KIZ_AGENT_ROOTS=(srv var/www opt home app usr/share/nginx/html)
+
+# The child, run as the app's owner: check it is still the folder whose owner was looked up, count what the owner
+# cannot read (Betterleaks skips those without a word, so "nothing found" would not be true), then run Betterleaks.
+# The folders and files skipped here are the ones config/betterleaks.toml skips (keep both in step), and the
+# file names config/kiz.toml skips ($6: one a line; anything else in it and none is skipped). Betterleaks does not
+# look inside a folder of such a name (or .env) either: such folders are counted as not read.
+# Betterleaks (v1.9.0) also reads .betterleaksignore and .gitleaksignore in the folder it reads, whatever -i says:
+# their presence is said, since the owner can hide values with them. "gitleaks:allow" comments are refused.
+# Lines: U <count> <base64 of the first>; I <base64 of an ignore file>; F <rule> <line> <base64 of the path>
+# <base64 of the value>; E <exit> (5: the count is not whole). Betterleaks (v1.9.0, --max-target-megabytes 1) reads
+# files up to 1,000,000 bytes: a larger one it cannot read is no gap. A walk that stopped (an I/O error) gives 5: what
+# it did not reach is not known to be readable. No comment lines in it: the line drops them (scan-host.sh, code_only).
+# shellcheck disable=SC2016  # expanded by the child's bash
+KIZ_CHILD='
+cd -P -- "$1" 2>/dev/null || { printf "E\t3\n"; exit 0; }
+[ "$(stat -c %u .)" = "$2" ] || { printf "E\t4\n"; exit 0; }
+skip=() skipd=()
+if [ -r "$6" ]; then
+  while IFS= read -r s; do
+    case "$s" in "" | . | .. | *[!A-Za-z0-9._+-]*) skip=() skipd=(); break ;; esac
+    skip+=(! -name "$s")
+    skipd+=(-o -name "$s")
+  done < "$6"
+fi
+n=0; first=""; walked=none
+while IFS= read -r -d "" p; do
+  case "$p" in "#rc="*) walked="${p#"#rc="}"; continue ;; esac   # find prints ./ names only
+  n=$((n + 1)); [ -n "$first" ] || first="${p#./}"
+done < <(LC_ALL=C find . -ignore_readdir_race \( -name node_modules -o -name .git -o -name vendor -o -name .venv -o -name venv \
+  -o -name site-packages -o -name target -o -name dist -o -name build -o -name __pycache__ -o -name .cache \
+  -o -name cache -o -name coverage -o -name .bundle -o -name .pnpm-store -o -name .yarn -o -name out -o -name tmp \
+  -o -name log -o -name logs -o -name upload -o -name uploads -o -name storage -o -name data -o -name backup \
+  -o -name backups -o -name files -o -name public \) -prune \
+  -o -type d \( -name .env ${skipd[@]+"${skipd[@]}"} \) -print0 -prune \
+  -o -type d \( ! -readable -o ! -executable \) -print0 -prune \
+  -o -type f -size -1000001c ! -readable ! -name .env ${skip[@]+"${skip[@]}"} -regextype posix-extended \
+  ! -regex ".*\.(jsonl|ndjson|log|csv|tsv|dat|sql|dump|sqlite|sqlite3|db|xls|xlsx|parquet|pdf|png|jpe?g|gif|zip|gz|tar|wav|mp3|mp4)" \
+  -print0 2>/dev/null; printf "#rc=%d\0" "$?")
+printf "U\t%d\t%s\n" "$n" "$(printf "%s" "$first" | base64 -w0)"
+for f in .betterleaksignore .gitleaksignore; do
+  if [ -e "$f" ] || [ -L "$f" ]; then printf "I\t%s\n" "$(printf "%s" "$f" | base64 -w0)"; fi
+done
+"$3" dir . --config "$4" --no-banner --no-color --exit-code 0 --validation=false --ignore-gitleaks-allow --max-archive-depth 0 \
+  --max-target-megabytes 1 -f template --report-template "$5" -r - 2>/dev/null
+e=$?
+if [ "$e" = 0 ] && [ "$walked" != 0 ]; then e=5; fi
+printf "E\t%d\n" "$e"
+'
+
+# The child that reads an app's lock, version and Docker files as its owner (the names scripts/scan-host.sh takes), up
+# to 6 levels down, not in dependencies nor in folders whose name starts with a dot; plain files only. Lines: F <base64
+# of the path> <base64 of gzip of the file>, with the credentials of its URLs left out (://user:token@); D <path>
+# <unresolved> <image references> for a Docker file, never its content (it may hold secret values in ENV or
+# environment:, 2026-11-27): FROM past its options, with the ARG defaults put in, and COPY/ADD --from of an image, not
+# a stage, scratch or a number; image: of compose. A reference with a $ left is counted, not sent (as Renovate). B
+# <path> <size> (over $3 bytes); U <path> (the owner cannot read it); M (more than 2000 files); E <exit> (5: the walk
+# stopped, an I/O error). No comment lines in it: the line drops them (scan-host.sh, code_only). kiz agent builds
+# every line it sends from these, checked: the owner may change them.
+# shellcheck disable=SC2016  # expanded by the child's bash
+KIZ_FILES_CHILD='
+set -o pipefail
+cd -P -- "$1" 2>/dev/null || { printf "E\t3\n"; exit 0; }
+[ "$(stat -c %u .)" = "$2" ] || { printf "E\t4\n"; exit 0; }
+ref_re="^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]+)?/)?[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$"
+q="$(printf "\047")" cr="$(printf "\r")" tab="$(printf "\t")"
+refs() {
+  local file="$1" l k w r n v t c key ind un=0 out=" " count=0 stages=" scratch " cont="" from=0 m hds=() rest
+  local in_s=0 svc=-1 fld=-1 blk=-1
+  local -A arg=()
+  put() {
+    local in="$r" o="" pre name
+    while [[ "$in" =~ \$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*)) ]]; do
+      m="${BASH_REMATCH[0]}"; name="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"; pre="${in%%"$m"*}"
+      if [ -n "${arg[$name]+x}" ]; then o+="$pre${arg[$name]}"; else o+="$pre$m"; fi
+      in="${in#*"$m"}"
+    done
+    r="$o$in"
+  }
+  add() {
+    put
+    case "$r" in "" | *[!0-9]*) ;; *) return ;; esac
+    case "$stages" in *" ${r,,} "*) return ;; esac
+    if [[ "$r" == *\$* || ${#r} -gt 255 || ! "$r" =~ $ref_re ]] || [ "$count" -ge 50 ] || [ $(( ${#out} + ${#r} )) -gt 4000 ]; then
+      un=$((un + 1)); return
+    fi
+    case "$out" in *" $r "*) ;; *) out+="$r "; count=$((count + 1)) ;; esac
+  }
+  exec 7< "$file" || return 1
+  case "${file##*/}" in
+    [Dd][Oo][Cc][Kk][Ee][Rr][Ff][Ii][Ll][Ee]* | *.[Dd][Oo][Cc][Kk][Ee][Rr][Ff][Ii][Ll][Ee] | [Cc][Oo][Nn][Tt][Aa][Ii][Nn][Ee][Rr][Ff][Ii][Ll][Ee]*)
+      while IFS= read -r l <&7 || [ -n "$l" ]; do
+        l="${l%"$cr"}"
+        if [ ${#hds[@]} -gt 0 ]; then
+          t="$l"; [ "${hds[0]:0:1}" != - ] || t="${t#"${t%%[!$tab]*}"}"
+          [ "$t" = "${hds[0]#-}" ] && hds=("${hds[@]:1}")
+          continue
+        fi
+        t="${l#"${l%%[![:space:]]*}"}"
+        case "$t" in "#"*) continue ;; esac
+        case "$l" in *\\) cont+="${l%\\}"; continue ;; esac
+        l="$cont$l"; cont=""
+        l="${l#"${l%%[![:space:]]*}"}"
+        [ -n "$l" ] || continue
+        rest="$l"
+        while [[ "$rest" =~ \<\<(-?)[\"$q]?([A-Za-z_][A-Za-z0-9_]*) ]]; do
+          hds+=("${BASH_REMATCH[1]}${BASH_REMATCH[2]}"); rest="${rest#*"${BASH_REMATCH[0]}"}"
+        done
+        set -f; set -- $l; set +f
+        k="${1,,}"; shift
+        case "$k" in
+          arg)
+            [ "$from" = 0 ] || continue
+            for w; do case "$w" in *=*) n="${w%%=*}"; v="${w#*=}"; v="${v#\"}"; v="${v%\"}"; arg[$n]="$v" ;; esac; done ;;
+          from)
+            from=1
+            while [ $# -gt 0 ] && [ "${1#--}" != "$1" ]; do shift; done
+            [ $# -gt 0 ] || continue
+            r="$1"; add
+            if [ $# -ge 3 ] && [ "${2,,}" = as ]; then stages+="${3,,} "; fi ;;
+          copy | add)
+            while [ $# -gt 0 ] && [ "${1#--}" != "$1" ]; do
+              case "$1" in --from=*) r="${1#--from=}"; add ;; esac
+              shift
+            done ;;
+        esac
+      done ;;
+    *)
+      while IFS= read -r l <&7 || [ -n "$l" ]; do
+        l="${l%"$cr"}"
+        t="${l%%[! ]*}"; ind=${#t}; c="${l#"$t"}"
+        case "$c" in "#"* | "") continue ;; esac
+        if [ "$blk" -ge 0 ]; then
+          if [ "$ind" -gt "$blk" ]; then continue; fi
+          blk=-1
+        fi
+        [[ "$c" =~ ^(\"[^\"]+\"|$q[^$q]+$q|[A-Za-z0-9_.-]+):([[:space:]]|$) ]] || continue
+        key="${BASH_REMATCH[1]}"; key="${key#[\"$q]}"; key="${key%[\"$q]}"
+        v="${c#"${BASH_REMATCH[1]}"}"; v="${v#:}"
+        v="${v%% #*}"; v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+        case "$v" in "|"* | ">"*) blk="$ind" ;; esac
+        if [ "$ind" = 0 ]; then
+          in_s=0; svc=-1; fld=-1; [ "$key" = services ] && in_s=1
+          continue
+        fi
+        [ "$in_s" = 1 ] || continue
+        if [ "$svc" -lt 0 ] || [ "$ind" -le "$svc" ]; then svc="$ind"; fld=-1; continue; fi
+        [ "$fld" -ge 0 ] || fld="$ind"
+        [ "$ind" = "$fld" ] && [ "$key" = image ] || continue
+        case "$v" in "&"*) v="${v#&*[[:space:]]}"; v="${v#"${v%%[![:space:]]*}"}" ;; esac
+        case "$v" in "*"*) un=$((un + 1)); continue ;; esac
+        v="${v#\"}"; v="${v%\"}"; v="${v#"$q"}"; v="${v%"$q"}"
+        r="$v"; add
+      done ;;
+  esac
+  exec 7<&-
+  printf "%d\t%s" "$un" "${out# }" | sed "s/ $//"
+}
+clean() {
+  case "${1##*/}" in
+    requirements*.txt)
+      sed -E -e ":a" -e "/\\\\$/{N;s/\\\\\n[[:space:]]*/ /;ba}" \
+        -e "/^[[:space:]]*(-i|--index-url|--extra-index-url|-f|--find-links|--trusted-host)([[:space:]=]|$)/d" ;;
+    package-lock.json | composer.lock | Pipfile.lock) sed -e "s#\\\\/#/#g" ;;
+    *) cat ;;
+  esac | sed -E -e "s#(://)[^/@[:space:]\"$q\\\\]+@#\\1#g" -e "s#(://[^?[:space:]\"$q\\\\]*)[?][^[:space:]\"$q\\\\]*#\\1#g"
+}
+n=0; walked=none
+while IFS= read -r -d "" p; do
+  case "$p" in "#rc="*) walked="${p#"#rc="}"; continue ;; esac
+  n=$((n + 1)); if [ "$n" -gt 2000 ]; then printf "M\n"; break; fi
+  how="${p%%$'"'"'\t'"'"'*}" f="${p#*$'"'"'\t'"'"'}"; size="${how#?}"
+  p64="$(printf "%s" "$f" | base64 -w0)"
+  if [ "${how:0:1}" = U ]; then printf "U\t%s\n" "$p64"
+  elif [ "${how:0:1}" = D ]; then
+    if [ -f "$f" ] && [ ! -L "$f" ] && d="$(refs "$f")"; then printf "D\t%s\t%s\n" "$p64" "$d"; else printf "U\t%s\n" "$p64"; fi
+  elif [ "$size" -gt "$3" ]; then printf "B\t%s\t%s\n" "$p64" "$size"
+  elif [ -f "$f" ] && [ ! -L "$f" ] && g="$(head -c "$(($3 + 1))" < "$f" | clean "$f" | gzip -9nc | base64 -w0)" \
+      && [ -n "$g" ]; then
+    printf "F\t%s\t%s\n" "$p64" "$g"
+  else printf "U\t%s\n" "$p64"; fi
+done < <(LC_ALL=C find . -ignore_readdir_race -xdev -maxdepth 6 \( -name node_modules -o -name vendor -o -name .venv \
+  -o -name venv -o -name site-packages -o -name __pycache__ \) -prune -o -type d -name ".?*" -prune \
+  -o -type f \( -name Gemfile.lock -o -name package-lock.json -o -name yarn.lock -o -name pnpm-lock.yaml -o -name go.mod \
+  -o -name go.sum -o -name "requirements*.txt" -o -name poetry.lock -o -name Pipfile.lock -o -name uv.lock \
+  -o -name composer.lock -o -name Cargo.lock -o -name .ruby-version -o -name .node-version -o -name .nvmrc \
+  -o -name .python-version -o -name .tool-versions \) \( -readable -printf "R%s\t%P\0" -o -printf "U0\t%P\0" \) \
+  -o -type f -size -1048576c \( -iname "Dockerfile*" -o -iname "*.dockerfile" -o -iname "Containerfile*" \
+  -o -iname "docker-compose*.yml" -o -iname "docker-compose*.yaml" -o -iname "compose*.yml" -o -iname "compose*.yaml" \) \
+  \( -readable -printf "D0\t%P\0" -o -printf "U0\t%P\0" \) 2>/dev/null
+  printf "#rc=%d\0" "$?")
+e=0; [ "$walked" = 0 ] || e=5
+printf "E\t%d\n" "$e"
+'
+
+# kiz_now <variable>: the time in seconds (printf, not EPOCHSECONDS: bash 4.4 of RHEL 8 has no EPOCHSECONDS)
+kiz_now() {
+  printf -v "$1" '%(%s)T' -1
+}
+
+# kiz_isolate <seconds> <uid> <gid> <command...>: run it as uid:gid with no network, its own process namespace (its
+# processes end with it), no capabilities, no supplementary groups (a docker group would reach docker.sock: a path
+# socket is not cut off by -n), an empty environment, and killed by root at <seconds>.
+kiz_isolate() {
+  local secs="$1" uid="$2" gid="$3"
+  shift 3
+  timeout -s KILL "$secs" unshare -n -p -f --kill-child -- setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+    --inh-caps=-all --bounding-set=-all --no-new-privs -- env -i PATH=/usr/bin:/bin "$@" </dev/null 9>&-
+}
+# kiz_isolation_works: the namespaces and the drop to nobody work here (LXC and OpenVZ may refuse the namespaces, an
+# old util-linux or a container without CAP_SETPCAP the drop); without them nothing runs
+kiz_isolation_works() {
+  kiz_isolate 10 65534 65534 true >/dev/null 2>&1
+}
+# kiz_owner_ids <folder>: "<owner uid> <uid> <gid>" to read it as: its owner, with the owner's own primary group (not
+# the folder's: that may be one the owner is not in, such as disk or docker); root's and unknown owners' as nobody
+kiz_owner_ids() {
+  local owner pw gid
+  owner="$(stat -c %u -- "$1" 2>/dev/null)" || return 1
+  [[ "$owner" =~ ^[0-9]+$ ]] || return 1
+  pw="$(getent passwd "$owner" 2>/dev/null)"
+  gid="$(printf '%s' "$pw" | cut -d: -f4)"
+  if [[ "$owner" == 0 || ! "$gid" =~ ^[0-9]+$ || "$gid" == 0 ]]; then
+    printf '%s 65534 65534\n' "$owner"
+  else
+    printf '%s %s %s\n' "$owner" "$owner" "$gid"
+  fi
+}
+# kiz_b64 <text>: is it base64 as base64 writes it (padded to 4)
+kiz_b64() {
+  [[ -n "$1" && "$1" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] && (( ${#1} % 4 == 0 ))
+}
+
+# kiz_json_str <text>: a JSON string of text kiz itself makes (letters, digits, base64, - . _ :)
+kiz_json_str() {
+  printf '"%s"' "$1"
+}
+
+# kiz_key: this server's key for the hashes (made once, 32 random bytes as hex, root 600); sets KIZ_KG (its
+# generation: the first 16 hex of its sha256, so kiz server never compares hashes made with different keys) and the
+# HMAC pads, as printf escapes only bash's builtin printf ever sees.
+kiz_key() {
+  local f="$R/var/lib/kiz-agent/key" k="" i b esc=""
+  [[ -r "$f" ]] && read -r k < "$f" && chmod 600 "$f"
+  if ! [[ "$k" =~ ^[0-9a-f]{64}$ ]]; then
+    k="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+    [[ "$k" =~ ^[0-9a-f]{64}$ ]] || return 1
+    ( umask 077 && printf '%s\n' "$k" > "$f.new" && mv -f "$f.new" "$f" ) || return 1
+  fi
+  KIZ_IPAD="" KIZ_OPAD=""
+  for (( i = 0; i < 64; i++ )); do
+    b=0
+    (( i < 32 )) && b=$(( 16#${k:i*2:2} ))
+    (( i < 32 )) && esc+="\\x${k:i*2:2}"
+    KIZ_IPAD+="$(printf '\\x%02x' $(( b ^ 0x36 )))"
+    KIZ_OPAD+="$(printf '\\x%02x' $(( b ^ 0x5c )))"
+  done
+  local sum
+  # shellcheck disable=SC2059  # the escapes are the format, on purpose
+  sum="$(printf "$esc" | sha256sum)"
+  KIZ_KG="${sum:0:16}"
+  [[ "$KIZ_KG" =~ ^[0-9a-f]{16}$ ]]   # sha256sum failed: hashes kiz server could not tell apart by key
+}
+# kiz_hmac <base64 of the value>: the first 32 hex of HMAC-SHA256(key, value); nothing and 1 when sha256sum fails
+kiz_hmac() {
+  local inner outer i esc=""
+  # shellcheck disable=SC2059
+  inner="$( { printf "$KIZ_IPAD"; printf '%s' "$1" | base64 -d 2>/dev/null; } | sha256sum)"
+  inner="${inner%% *}"
+  [[ "$inner" =~ ^[0-9a-f]{64}$ ]] || return 1
+  for (( i = 0; i < 64; i += 2 )); do esc+="\\x${inner:i:2}"; done
+  # shellcheck disable=SC2059
+  outer="$( { printf "$KIZ_OPAD"; printf "$esc"; } | sha256sum)"
+  [[ "$outer" =~ ^[0-9a-f]{64} ]] || return 1
+  printf '%s' "${outer:0:32}"
+}
+
+# kiz_find_apps: the app folders under KIZ_AGENT_ROOTS, NUL-separated, outermost only (an app inside another is read
+# with it). An app: a folder with a lock file, wp-config.php or .git, and each folder right under /srv and /var/www.
+# Not a folder on another file system (-xdev) or a network one, not kiz's own folder, not dependencies.
+kiz_find_apps() {
+  local root top fstype secs rc now dev p
+  for root in "${KIZ_AGENT_ROOTS[@]}"; do
+    top="$R/$root"
+    [[ -d "$top" && ! -L "$top" ]] || continue
+    fstype="$(stat -f -c %T -- "$top" 2>/dev/null)"
+    case "$fstype" in nfs*|cifs|smb*|fuse*|autofs|sshfs) continue ;; esac
+    kiz_now now
+    secs=$(( KIZ_FIND_END - now ))
+    if (( secs < 1 )); then echo incomplete > "$KIZ_FIND_FLAG"; return 0; fi
+    timeout -s KILL "$secs" find "$top" -ignore_readdir_race -xdev -maxdepth 6 \
+      \( -path "$R/opt/kiz-agent" -o -name node_modules -o -name vendor -o -name .venv -o -name venv \
+         -o -name site-packages -o -name __pycache__ -o -name .cache \) -prune \
+      -o -type d -name .git -printf '%h\0' -prune \
+      -o -type d -name '.?*' -prune \
+      -o -type f \( -name Gemfile.lock -o -name package-lock.json -o -name yarn.lock -o -name pnpm-lock.yaml \
+         -o -name go.sum -o -name 'requirements*.txt' -o -name poetry.lock -o -name Pipfile.lock -o -name uv.lock \
+         -o -name composer.lock -o -name Cargo.lock -o -name wp-config.php \) -printf '%h\0' 2>/dev/null
+    rc=$?
+    # out of time, or a folder it could not read (-ignore_readdir_race: a file removed meanwhile is no error)
+    (( rc == 0 )) || echo incomplete > "$KIZ_FIND_FLAG"
+    [[ "$root" == srv || "$root" == var/www ]] || continue
+    # each folder right under it, on its own file system (a share mounted at /srv/archive is not an app)
+    kiz_now now
+    secs=$(( KIZ_FIND_END - now ))
+    if (( secs < 1 )); then echo incomplete > "$KIZ_FIND_FLAG"; return 0; fi
+    dev="$(stat -c %d -- "$top" 2>/dev/null)" || continue
+    rc=none
+    while IFS= read -r -d '' p; do
+      case "$p" in "#rc="*) rc="${p#"#rc="}"; continue ;; esac   # find prints "<device><tab><path>" only
+      [[ "${p%%$'\t'*}" == "$dev" ]] && printf '%s\0' "${p#*$'\t'}"
+    done < <(timeout -s KILL "$secs" find "$top" -ignore_readdir_race -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%D\t%p\0' 2>/dev/null
+             printf '#rc=%d\0' "$?")
+    [[ "$rc" == 0 ]] || echo incomplete > "$KIZ_FIND_FLAG"
+  done
+}
+
+# kiz_outermost: NUL-separated folders on stdin -> the ones not inside another, NUL-separated
+kiz_outermost() {
+  local -A seen=()
+  local p up keep=()
+  while IFS= read -r -d '' p; do
+    p="${p%/}"
+    [[ -n "$p" && -z "${seen[$p]+x}" ]] || continue
+    seen[$p]=1
+    keep+=("$p")
+  done
+  for p in "${keep[@]}"; do
+    up="${p%/*}"
+    while [[ -n "$up" ]]; do
+      [[ -n "${seen[$up]+x}" ]] && continue 2
+      up="${up%/*}"
+    done
+    printf '%s\0' "$p"
+  done
+}
+
+# kiz_emit <type> <head fields> <items...>: lines of at most KIZ_AGENT_LINE_BYTES, "part" of "of"; items go in "found"
+# (secrets), "apps64" (clean) or "files" (files)
+kiz_emit() {
+  local type="$1" head="$2" key="found" item chunk="" chunks=() i
+  shift 2
+  [[ "$type" == clean ]] && key="apps64"
+  [[ "$type" == files ]] && key="files"
+  for item in "$@"; do
+    if [[ -n "$chunk" ]] && (( ${#chunk} + ${#item} + ${#head} + 200 > KIZ_AGENT_LINE_BYTES )); then
+      chunks+=("$chunk")
+      chunk=""
+    fi
+    chunk+="${chunk:+,}$item"
+  done
+  [[ -n "$chunk" || ${#chunks[@]} -eq 0 ]] && chunks+=("$chunk")
+  for i in "${!chunks[@]}"; do
+    printf '{"kiz":"agent","v":"1","type":"%s","run":"%s","kg":"%s",%s,"part":%d,"of":%d,"%s":[%s]}\n' \
+      "$type" "$KIZ_RUN" "$KIZ_KG" "$head" $(( i + 1 )) "${#chunks[@]}" "$key" "${chunks[i]}"
+  done
+}
+
+# kiz_file_name <base64 of a path> [lock|docker]: is it a path under the app (relative, at most 6 levels, no . or ..) to
+# a file of a name the child looks for (a lock or version file, a Docker file; either)
+kiz_file_name() {
+  local n base low want="${2:-}"
+  kiz_b64 "$1" && (( ${#1} <= 1400 )) || return 1
+  n="$(printf '%s' "$1" | base64 -d 2>/dev/null; printf x)"
+  n="${n%x}"
+  [[ -n "$n" && "$n" != /* && "$n" != *$'\n'* && "/$n/" != */../* && "/$n/" != */./* && "/$n/" != *//* ]] || return 1
+  [[ "$n" != */*/*/*/*/*/* ]] || return 1
+  base="${n##*/}" low="${base,,}"
+  case "$base" in
+    Gemfile.lock | package-lock.json | yarn.lock | pnpm-lock.yaml | go.mod | go.sum | requirements*.txt | poetry.lock \
+      | Pipfile.lock | uv.lock | composer.lock | Cargo.lock | .ruby-version | .node-version | .nvmrc | .python-version \
+      | .tool-versions) [[ "$want" != docker ]]; return ;;
+  esac
+  case "$low" in
+    dockerfile* | *.dockerfile | containerfile* | docker-compose*.yml | docker-compose*.yaml | compose*.yml | compose*.yaml)
+      [[ "$want" != lock ]]; return ;;
+  esac
+  return 1
+}
+
+# Docker's reference grammar: [registry[:port]/]path[:tag][@sha256:digest] (no user, no password, no other @)
+KIZ_REF_RE='^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]+)?/)?[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$'
+# kiz_refs <image references, one space apart>: are they image references (at most 50, as the child sends them)
+kiz_refs() {
+  local r n=0
+  (( ${#1} <= 4000 )) || return 1
+  [[ -z "$1" ]] && return 0
+  [[ "$1" != " "* && "$1" != *" " && "$1" != *"  "* ]] || return 1
+  for r in $1; do
+    (( ${#r} <= 255 )) && [[ "$r" =~ $KIZ_REF_RE ]] || return 1
+    n=$(( n + 1 ))
+  done
+  (( n <= 50 ))
+}
+
+# kiz_app_files <folder> <owner> <uid> <gid> <seconds> <app64>: its lock, version and Docker files as file lines (at most
+# KIZ_AGENT_MAX_FILE_LINES in the run) and its files line(s). The child's output is checked whole before any line goes
+# out: an odd line or no end, and nothing of the app is sent but why.
+kiz_app_files() {
+  local dir="$1" owner="$2" uid="$3" gid="$4" secs="$5" app64="$6" id tmp kind a b status="" ex="" items=() dropped=0
+  local more=false big=false un=false failed=false sha parts i chunk size need=0 c r refs
+  local -A names=()
+  id="$(printf '%s' "$dir" | sha256sum)"
+  id="${id:0:16}"
+  if [[ -z "$uid" ]]; then
+    status="moved"
+  elif ! tmp="$(mktemp "$R/var/lib/kiz-agent/files.XXXXXX" 2>/dev/null)"; then
+    status="failed"
+  else
+    # the owner's side writes into a file only root reads, at most KIZ_AGENT_FILES_KB (ulimit: also for what it leaves running)
+    ( ulimit -f "$KIZ_AGENT_FILES_KB" || exit 1; exec 9>&-; kiz_isolate "$secs" "$uid" "$gid" bash -c "$KIZ_FILES_CHILD" - \
+        "$dir" "$owner" "$KIZ_AGENT_FILE_BYTES" ) > "$tmp" 2>/dev/null
+    size="$(stat -c %s -- "$tmp" 2>/dev/null)" || size=0
+    if (( size >= KIZ_AGENT_FILES_KB * 1024 )); then
+      status="too_big"
+    else
+      while IFS=$'\t' read -r kind a b c || [[ -n "$kind" ]]; do   # a last line without its newline too
+        [[ -z "$ex" ]] || { dropped=$(( dropped + 1 )); continue; }   # nothing after the end
+        [[ "$kind" == D || -z "$c" ]] || { dropped=$(( dropped + 1 )); continue; }   # a field more
+        case "$kind" in
+          F) kiz_file_name "$a" lock && [[ -z "${names[$a]+x}" ]] && kiz_b64 "$b" && (( ${#b} <= KIZ_AGENT_FILE_BYTES * 2 )) \
+               && chunk=$(( KIZ_AGENT_LINE_BYTES - ${#a} - 300 )) && need=$(( need + (${#b} + chunk - 1) / chunk )) ;;
+          D) kiz_file_name "$a" docker && [[ -z "${names[$a]+x}" && "$b" =~ ^(0|[1-9][0-9]{0,6})$ ]] && kiz_refs "$c" ;;
+          B) kiz_file_name "$a" lock && [[ -z "${names[$a]+x}" && "$b" =~ ^[1-9][0-9]{0,15}$ ]] && big=true ;;
+          U) kiz_file_name "$a" && [[ -z "${names[$a]+x}" && -z "$b" ]] && un=true ;;
+          M) [[ -z "$a" ]] && more=true ;;
+          E) [[ "$a" =~ ^[0-9]$ && -z "$b" ]] && ex="$a" ;;
+          *) false ;;
+        esac || { dropped=$(( dropped + 1 )); continue; }
+        [[ "$kind" == [FDBU] ]] && names[$a]=1
+      done < "$tmp"
+      case "$ex" in
+        "") status="timeout" ;;
+        3) status="no_access" ;;
+        4) status="moved" ;;
+        0 | 5) status="ok"; [[ "$ex" == 5 ]] && un=true ;;
+        *) status="failed" ;;
+      esac
+      (( dropped == 0 )) || status="odd_output"
+      # all of the app's file lines, or none: parts without the list that says what they are would be of no use
+      if [[ "$status" == ok ]] && (( KIZ_FILE_LINES + need > KIZ_AGENT_MAX_FILE_LINES )); then status="over_limit"; fi
+      if [[ "$status" == ok ]]; then
+        while IFS=$'\t' read -r kind a b c || [[ -n "$kind" ]]; do
+          case "$kind" in
+            F)
+              chunk=$(( KIZ_AGENT_LINE_BYTES - ${#a} - 300 ))
+              parts=$(( (${#b} + chunk - 1) / chunk ))
+              sha="$(printf '%s' "$b" | sha256sum)"
+              sha="${sha%% *}"
+              [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { failed=true; continue; }   # sha256sum failed: not sent, not whole
+              for (( i = 0; i < parts; i++ )); do
+                printf '{"kiz":"agent","v":"1","type":"file","run":"%s","app":"%s","n64":"%s","sha":"%s","part":%d,"of":%d,"gz64":"%s"}\n' \
+                  "$KIZ_RUN" "$id" "$a" "$sha" $(( i + 1 )) "$parts" "${b:i*chunk:chunk}"
+              done
+              KIZ_FILE_LINES=$(( KIZ_FILE_LINES + parts ))
+              items+=("{\"n64\":\"$a\",\"sha\":\"$sha\",\"of\":$parts}")
+              ;;
+            D)
+              refs=""
+              for r in $c; do refs+="${refs:+,}\"$r\""; done
+              items+=("{\"n64\":\"$a\",\"images\":[$refs],\"unresolved\":$b}")
+              ;;
+            B) items+=("{\"n64\":\"$a\",\"size\":$b,\"big\":true}") ;;
+            U) items+=("{\"n64\":\"$a\",\"unreadable\":true}") ;;
+          esac
+        done < "$tmp"
+        if $failed; then status="failed"
+        elif $un || $more; then status="unreadable"
+        elif $big; then status="big"; fi
+      fi
+    fi
+    rm -f "$tmp"
+  fi
+  (( ${#app64} <= 2800 )) || app64=""
+  kiz_emit files "\"app\":\"$id\",\"app64\":\"$app64\",\"status\":\"$status\",\"more\":$more,\"dropped\":$dropped" \
+    ${items[@]+"${items[@]}"}
+}
+
+# kiz_scan_app <folder>: read it as its owner, print its lines (or add it to KIZ_CLEAN); returns 1 when out of time
+kiz_scan_app() {
+  local dir="$1" owner uid gid left secs kind a b c d status="" items=() dropped=0 more=false n=0 un=0 first="" ex=""
+  local app64 sum dir64 t0 app_end rest now seen_u=false lines=0 ignore=""
+  kiz_now t0
+  left=$(( KIZ_END - t0 ))
+  (( left > 0 )) || return 1   # the margin before Wazuh's timeout is in KIZ_AGENT_DEADLINE
+  secs=$(( left < KIZ_AGENT_APP_SECONDS ? left : KIZ_AGENT_APP_SECONDS ))
+  app_end=$(( t0 + secs ))
+  dir64="$(printf '%s' "$dir" | base64 -w0)"
+  if [[ -L "$dir" || ! -d "$dir" ]] || ! read -r owner uid gid < <(kiz_owner_ids "$dir"); then
+    status="moved"
+    kiz_app_files "$dir" "" "" "" 0 "$dir64"
+  else
+    kiz_app_files "$dir" "$owner" "$uid" "$gid" $(( secs < KIZ_AGENT_FILES_SECONDS ? secs : KIZ_AGENT_FILES_SECONDS )) "$dir64"
+    kiz_now now
+    secs=$(( app_end - now ))   # what is left of the app's time for Betterleaks
+    (( secs > 0 )) || secs=1
+    # each read waits only for the app's time left, and the loop ends then: another process of the owner can keep
+    # this pipe open after Betterleaks ends (it may open /proc/<pid>/fd/1 of a process of its own)
+    while kiz_now now && rest=$(( app_end - now )) && (( rest > 0 )) && IFS=$'\t' read -r -t "$rest" kind a b c d; do
+      lines=$(( lines + 1 ))
+      if (( lines > KIZ_AGENT_MAX_FOUND * 5 + 10 )); then dropped=$(( dropped + 1 )); break; fi
+      case "$kind" in
+        U)
+          if $seen_u || ! [[ "$a" =~ ^(0|[1-9][0-9]{0,8})$ ]] || ! { [[ -z "$b" ]] || kiz_b64 "$b"; }; then
+            dropped=$(( dropped + 1 ))
+          else
+            un="$a"
+            (( ${#b} <= 2800 )) && first="$b"
+          fi
+          seen_u=true
+          ;;
+        E) [[ "$a" =~ ^[0-9]{1,3}$ ]] && ex="$a" ;;
+        I) if [[ -z "$ignore" ]] && kiz_b64 "$a" && (( ${#a} <= 40 )); then ignore="$a"; else dropped=$(( dropped + 1 )); fi ;;
+        F)
+          if ! [[ "$a" =~ ^[A-Za-z0-9._-]{1,64}$ && "$b" =~ ^(0|[1-9][0-9]{0,8})$ ]] || (( ${#c} > 2800 )) \
+             || ! kiz_b64 "$c" || ! kiz_b64 "$d"; then
+            dropped=$(( dropped + 1 ))
+            continue
+          fi
+          n=$(( n + 1 ))
+          if (( n > KIZ_AGENT_MAX_FOUND )); then more=true; continue; fi
+          sum="$(kiz_hmac "$d")"
+          d=""
+          if ! [[ "$sum" =~ ^[0-9a-f]{32}$ ]]; then dropped=$(( dropped + 1 )); continue; fi   # sha256sum failed
+          items+=("{\"r\":\"$a\",\"l\":\"$b\",\"f64\":\"$c\",\"h\":\"$sum\"}")
+          ;;
+        *) dropped=$(( dropped + 1 )) ;;
+      esac
+    # 9>&-: the run's lock stays with this run, not with a child that outlives it
+    done < <(exec 9>&-; kiz_isolate "$secs" "$uid" "$gid" bash -c "$KIZ_CHILD" - "$dir" "$owner" "$KIZ_DIR/betterleaks" \
+               "$KIZ_DIR/betterleaks.toml" "$KIZ_DIR/report.tmpl" "$KIZ_DIR/skip" 2>/dev/null)
+    case "$ex" in
+      "") status="timeout" ;;
+      0) status="ok" ;;
+      3) status="no_access" ;;   # the owner cannot reach its own folder (a folder above it is closed to it)
+      4) status="moved" ;;       # another owner's now: replaced while kiz looked
+      *) status="failed" ;;
+    esac
+    kiz_now now
+    (( now < app_end )) || [[ "$status" != ok ]] || status="timeout"
+    if [[ "$status" == ok ]] && (( un > 0 )); then status="unreadable"; fi
+    if [[ "$status" == ok && -n "$ignore" ]]; then status="ignore_file"; fi
+    if [[ "$status" == ok ]] && (( dropped > 0 )); then status="odd_output"; fi
+  fi
+  kiz_now now
+  KIZ_CHECKED["$dir64"]="$now"
+  KIZ_DONE=$(( KIZ_DONE + 1 ))
+  (( ${#dir64} <= 2800 )) && KIZ_SLOW+=("$(( now - t0 ))"$'\t'"$dir64")
+  app64="$dir64"
+  if [[ "$status" == ok && ${#items[@]} -eq 0 ]]; then
+    (( ${#app64} <= 2800 )) && KIZ_CLEAN+=("$(kiz_json_str "$app64")")
+    return 0
+  fi
+  (( ${#app64} <= 2800 )) || app64=""   # a path that long is not sent (kiz server sees an app with no name)
+  local head
+  head="\"app64\":\"$app64\",\"status\":\"$status\",\"more\":$more,\"dropped\":$dropped,\"unreadable\":$un"
+  [[ "$un" -gt 0 && -n "$first" ]] && head+=",\"first64\":\"$first\""
+  [[ -z "$ignore" ]] || head+=",\"ignore64\":\"$ignore\""
+  kiz_emit secrets "$head" ${items[@]+"${items[@]}"}
+}
+
+# kiz_host_line: the server's own line, before the apps (a slow app folder does not hold it back). Not read is said
+# ("unknown", "unreadable"), never "none"; names the server chose go as base64.
+kiz_host_line() {
+  local up="" kernel="" reboot="unknown" why="unknown-os" pkgs="" seen=" " pkg docker="none" rows="" n i rc more=false
+  local name image len=0
+  read -r up _ < "$R/proc/uptime" 2>/dev/null
+  up="${up%%.*}"
+  [[ "$up" =~ ^[0-9]{1,10}$ ]] || up=null
+  kernel="$(uname -r 2>/dev/null)"
+  [[ "$kernel" =~ ^[A-Za-z0-9._+~-]{1,100}$ ]] && kernel="$(printf '%s' "$kernel" | base64 -w0)" || kernel=""
+  if [[ -e "$R/var/run/reboot-required" ]]; then
+    reboot=yes why=reboot-required
+    n=0
+    while IFS= read -r pkg && (( n < 20 )); do   # Debian's package names; others are left out
+      [[ "$pkg" =~ ^[a-z0-9][a-z0-9.+-]{0,99}$ && "$seen" != *" $pkg "* ]] || continue
+      seen+="$pkg "
+      pkgs+="${pkgs:+,}\"$pkg\""
+      n=$(( n + 1 ))
+    done < "$R/var/run/reboot-required.pkgs" 2>/dev/null
+  elif [[ -e "$R/var/lib/dpkg/status" ]]; then
+    reboot=no why=reboot-required          # Debian and Ubuntu write the file when a package asks for a restart
+  elif command -v needs-restarting >/dev/null 2>&1; then
+    # 1 is also dnf's status on an error: a restart only when it says so
+    pkg="$(timeout -s KILL 120 needs-restarting -r 2>/dev/null </dev/null; echo "#rc=$?")"
+    rc="${pkg##*#rc=}"
+    if [[ "$rc" == 0 ]]; then reboot=no
+    elif [[ "$rc" == 1 && "$pkg" == *"Reboot is required"* ]]; then reboot=yes
+    else reboot=unknown
+    fi
+    why=needs-restarting
+    [[ "$reboot" != unknown ]] || why=needs-restarting-failed
+  elif [[ -e "$R/etc/redhat-release" ]]; then
+    why=no-needs-restarting               # dnf-utils (yum-utils) is not installed
+  fi
+  if command -v docker >/dev/null 2>&1; then
+    docker=unreadable rc=""
+    while IFS=$'\t' read -r name image; do
+      case "$name" in "#rc="*) rc="${name#"#rc="}"; continue ;; "") continue ;; esac   # docker's exit status
+      name="$(printf '%s' "${name:0:200}" | base64 -w0)" image="$(printf '%s' "${image:0:300}" | base64 -w0)"
+      i="{\"n64\":\"$name\",\"i64\":\"$image\"}"
+      if (( len + ${#i} > KIZ_AGENT_LINE_BYTES / 2 )); then more=true; continue; fi
+      rows+="${rows:+,}$i"
+      len=$(( len + ${#i} + 1 ))
+    done < <(timeout -s KILL 30 docker ps --no-trunc --format '{{.Names}}{{"\t"}}{{.Image}}' 2>/dev/null </dev/null
+             echo "#rc=$?")
+    # only an exit status of 0 is a list of the containers there are
+    [[ "$rc" == 0 ]] && docker=ok
+    [[ "$docker" == ok ]] || { rows="" more=false; }
+  fi
+  printf '{"kiz":"agent","v":"1","type":"host","run":"%s","uptime":%s,"kernel64":"%s","reboot":"%s","why":"%s","pkgs":[%s],"docker":"%s","containers":[%s],"more":%s}\n' \
+    "$KIZ_RUN" "$up" "$kernel" "$reboot" "$why" "$pkgs" "$docker" "$rows" "$more"
+}
+
+# kiz_os_list: the OS package list, for kiz server's Trivy to judge without a PC (docs/decisions.md 78.): of Debian's
+# /var/lib/dpkg/status only the fields Trivy's dpkg analyzer reads (no descriptions, no conffiles, no scripts), and the
+# files Trivy tells the OS by (os-release; Ubuntu's lsb-release, Debian's debian_version: without them Trivy says
+# "Unsupported os"), as file lines of the app "os" and one os line that lists them. A server with rpm only: "unsupported"
+# (later); with neither: "none". The files are root's own (dpkg's), not an app owner's: read as root.
+KIZ_OS_FIELDS='Package Status Source Version Architecture Maintainer Multi-Arch'
+# kiz_os_fields <dpkg status>: its fields Trivy reads (KIZ_OS_FIELDS), the blank lines between packages kept
+kiz_os_fields() {
+  awk -v keep=" $KIZ_OS_FIELDS " '
+    /^$/ { print; next }
+    /^[ \t]/ { next }
+    { f = $0; sub(/:.*/, "", f); if (index(keep, " " f " ")) print }' "$1" 2>/dev/null
+}
+
+kiz_os_list() {
+  local status="ok" items=() name n64 gz sha chunk parts i src need fields=""
+  local -a os_names=(var/lib/dpkg/status etc/os-release)
+  local f
+  local -A data=()
+  if [[ -e "$R/var/lib/dpkg/status" ]]; then
+    # read once: what is measured is what is sent (dpkg may change the file meanwhile). kiz server takes a file of
+    # at most KIZ_AGENT_FILE_BYTES unpacked: a list it would refuse is said, not sent. (LC_ALL=C: ${#} counts bytes;
+    # the substitution drops the last newline, put back below.)
+    fields="$(kiz_os_fields "$R/var/lib/dpkg/status")" || status="unreadable"
+    [[ "$status" != ok ]] || (( ${#fields} + 1 <= KIZ_AGENT_FILE_BYTES )) || status="too_big"
+  fi
+  if [[ "$status" != ok ]]; then
+    :
+  elif [[ -e "$R/var/lib/dpkg/status" ]]; then
+    # pipefail: a failed read, gzip or base64 is a list not made, never a cut one
+    if ! data[var/lib/dpkg/status]="$(set -o pipefail; printf '%s\n' "$fields" | gzip -n -c | base64 -w0)"; then
+      status="unreadable"
+    fi
+    src="$R/etc/os-release"
+    [[ -r "$src" ]] || src="$R/usr/lib/os-release"
+    if [[ "$status" == ok ]] && ! data[etc/os-release]="$(set -o pipefail; head -c 65536 "$src" 2>/dev/null | gzip -n -c | base64 -w0)"; then
+      status="unreadable"
+    fi
+    for f in etc/lsb-release etc/debian_version; do
+      [[ "$status" == ok && -f "$R/$f" ]] || continue
+      if data[$f]="$(set -o pipefail; head -c 65536 "$R/$f" 2>/dev/null | gzip -n -c | base64 -w0)"; then
+        os_names+=("$f")
+      else
+        status="unreadable"
+      fi
+    done
+  elif [[ -e "$R/var/lib/rpm/rpmdb.sqlite" || -e "$R/var/lib/rpm/Packages" ]]; then
+    status="unsupported"
+  else
+    status="none"
+  fi
+  if [[ "$status" == ok ]]; then
+    need=0
+    for name in "${os_names[@]}"; do
+      n64="$(printf '%s' "$name" | base64 -w0)"
+      chunk=$(( KIZ_AGENT_LINE_BYTES - ${#n64} - 300 ))
+      need=$(( need + (${#data[$name]} + chunk - 1) / chunk ))
+      (( ${#data[$name]} <= KIZ_AGENT_FILE_BYTES * 2 )) || status="too_big"
+    done
+    (( KIZ_FILE_LINES + need <= KIZ_AGENT_MAX_FILE_LINES )) || status="over_limit"
+  fi
+  if [[ "$status" == ok ]]; then
+    for name in "${os_names[@]}"; do
+      n64="$(printf '%s' "$name" | base64 -w0)"
+      gz="${data[$name]}"
+      chunk=$(( KIZ_AGENT_LINE_BYTES - ${#n64} - 300 ))
+      parts=$(( (${#gz} + chunk - 1) / chunk ))
+      sha="$(printf '%s' "$gz" | sha256sum)"
+      sha="${sha%% *}"
+      [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { status="failed"; items=(); break; }
+      for (( i = 0; i < parts; i++ )); do
+        printf '{"kiz":"agent","v":"1","type":"file","run":"%s","app":"os","n64":"%s","sha":"%s","part":%d,"of":%d,"gz64":"%s"}\n' \
+          "$KIZ_RUN" "$n64" "$sha" $(( i + 1 )) "$parts" "${gz:i*chunk:chunk}"
+      done
+      KIZ_FILE_LINES=$(( KIZ_FILE_LINES + parts ))
+      items+=("{\"n64\":\"$n64\",\"sha\":\"$sha\",\"of\":$parts}")
+    done
+  fi
+  printf '{"kiz":"agent","v":"1","type":"os","run":"%s","status":"%s","files":[%s]}\n' \
+    "$KIZ_RUN" "$status" "$(IFS=,; printf '%s' "${items[*]}")"
+}
+
+# kiz_no_state <started>: the done line of a run that could not use its state folder
+kiz_no_state() {
+  local now
+  kiz_now now
+  printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","status":"no_state","apps":0,"checked":0,"not_checked":0,"left64":[],"slow":[]}\n' \
+    "$KIZ_RUN" "$KIZ_SKIP_SUM" "$1" "$now"
+}
+
+kiz_agent_main() {
+  exec 2>/dev/null </dev/null
+  # Wazuh's agent may pass descriptors on: none reaches a process of an app's owner
+  local fd
+  for fd in /proc/self/fd/*; do
+    fd="${fd##*/}"
+    [[ "$fd" =~ ^[0-9]+$ ]] && (( fd > 2 )) && eval "exec $fd>&-" 2>/dev/null
+  done
+  # bytes, not characters: under a UTF-8 locale bash cut the NUL-separated list of folders at a name that is not UTF-8
+  export LC_ALL=C
+  ulimit -c 0
+  umask 077
+  [[ -n "$R" ]] || PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  [[ -w /proc/self/oom_score_adj ]] && echo 1000 > /proc/self/oom_score_adj
+  local state="$R/var/lib/kiz-agent" started status="ok" apps=() p order=() t b64 total left64=() i
+  KIZ_DIR="$R/opt/kiz-agent"
+  # the set Wazuh runs (/opt/kiz-agent/sets/<id>/kiz-agent, scripts/wazuh-agent-setup.sh): its Betterleaks and
+  # settings are beside it
+  local self="${BASH_SOURCE[0]}"
+  if [[ "$self" == "$R/opt/kiz-agent/sets/"*/kiz-agent && "${self#"$R/opt/kiz-agent/sets/"}" =~ ^[A-Za-z0-9]+/kiz-agent$ ]]; then
+    KIZ_DIR="${self%/kiz-agent}"
+  fi
+  # the list of files to skip it uses (none: an empty one), for kiz server to compare with config/kiz.toml's
+  KIZ_SKIP_SUM="$({ cat "$KIZ_DIR/skip" 2>/dev/null || true; } | sha256sum)"
+  KIZ_SKIP_SUM="${KIZ_SKIP_SUM:0:16}"
+  kiz_now started
+  KIZ_END=$(( started + KIZ_AGENT_DEADLINE ))
+  KIZ_FIND_END=$(( started + (KIZ_AGENT_FIND_SECONDS < KIZ_AGENT_DEADLINE ? KIZ_AGENT_FIND_SECONDS : KIZ_AGENT_DEADLINE) ))
+  KIZ_RUN="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+  KIZ_KG=""
+  local last="" now
+  # state kiz cannot write (its folder gone, a full disk): nothing is known of what was checked
+  if ! { exec 9>>"$state/lock"; } 2>/dev/null; then
+    kiz_no_state "$started"
+    return 0
+  fi
+  # one run at a time (a restart while it runs)
+  if ! flock -n 9; then
+    kiz_now now
+    printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","skipped":"running"}\n' \
+      "$KIZ_RUN" "$KIZ_SKIP_SUM" "$started" "$now"
+    return 0
+  fi
+  # read with the lock held: a start that waited for the run before it sees that run
+  [[ -r "$state/last" ]] && read -r last < "$state/last"
+  if [[ "$last" =~ ^[0-9]+$ ]] && (( started >= last && started - last < KIZ_AGENT_EVERY )); then
+    kiz_now now
+    printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","skipped":"hourly"}\n' \
+      "$KIZ_RUN" "$KIZ_SKIP_SUM" "$started" "$now"
+    return 0
+  fi
+  if ! { echo "$started" > "$state/last.new" && mv -f "$state/last.new" "$state/last"; } 2>/dev/null; then
+    kiz_no_state "$started"
+    return 0
+  fi
+  kiz_host_line
+
+  declare -gA KIZ_CHECKED=()
+  KIZ_CLEAN=() KIZ_SLOW=() KIZ_DONE=0 KIZ_FILE_LINES=0
+  kiz_os_list
+  rm -f "$state"/files.??????   # a run stopped while it read an app's files (the lock is held: none is in use)
+  if [[ -r "$state/checked" ]]; then
+    while IFS=$'\t' read -r t b64; do
+      [[ "$t" =~ ^[0-9]+$ && "$b64" =~ ^[A-Za-z0-9+/=]+$ ]] && KIZ_CHECKED["$b64"]="$t"
+    done < "$state/checked"
+  fi
+
+  if [[ ! -x "$KIZ_DIR/betterleaks" ]]; then
+    status="no_scanner"
+  elif [[ -z "$KIZ_SUMS" ]] || ! ( cd "$KIZ_DIR" && printf '%s\n' "$KIZ_SUMS" | sha256sum -c --quiet --status 2>/dev/null ); then
+    status="bad_hash"
+  elif ! kiz_isolation_works; then
+    status="no_isolation"
+  elif ! kiz_key; then
+    status="no_key"
+  fi
+
+  KIZ_FIND_FLAG="$state/find.flag"
+  rm -f "$KIZ_FIND_FLAG"
+  while IFS= read -r -d '' p; do apps+=("$p"); done < <(kiz_find_apps | kiz_outermost)
+  total=${#apps[@]}
+  if [[ "$status" == ok && -e "$KIZ_FIND_FLAG" ]]; then status="find_incomplete"; fi
+  rm -f "$KIZ_FIND_FLAG"
+  # oldest checked first (never checked: first of all), then by name
+  while IFS=$'\t' read -r t b64; do order+=("$b64"); done < <(
+    for p in ${apps[@]+"${apps[@]}"}; do
+      b64="$(printf '%s' "$p" | base64 -w0)"
+      printf '%s\t%s\n' "${KIZ_CHECKED[$b64]:-0}" "$b64"
+    done | sort -t $'\t' -k1,1n -k2,2)
+
+  local checked_now=0 left_len=0
+  if [[ "$status" == ok || "$status" == find_incomplete ]]; then
+    for i in "${!order[@]}"; do
+      if (( checked_now >= KIZ_AGENT_MAX_APPS )); then status="out_of_time"; break; fi
+      p="$(printf '%s' "${order[i]}" | base64 -d; printf x)"   # x: a last newline of the name is kept
+      p="${p%x}"
+      if ! kiz_scan_app "$p"; then status="out_of_time"; break; fi
+      checked_now=$(( checked_now + 1 ))
+    done
+    for (( ; i < ${#order[@]}; i++ )); do
+      (( i >= checked_now )) || continue
+      # some of them, within the line's size (all are counted in not_checked)
+      (( ${#order[i]} <= 2800 && left_len + ${#order[i]} < KIZ_AGENT_LINE_BYTES / 2 )) || continue
+      left64+=("$(kiz_json_str "${order[i]}")")
+      left_len=$(( left_len + ${#order[i]} + 3 ))
+    done
+    [[ ${#KIZ_CLEAN[@]} -eq 0 ]] || kiz_emit clean '"status":"ok"' "${KIZ_CLEAN[@]}"
+    # the apps there are now (an app gone is forgotten)
+    # what cannot be saved (a full disk) is said: the next run would leave out the same apps again
+    local saved=true
+    { for p in ${order[@]+"${order[@]}"}; do
+        [[ -z "${KIZ_CHECKED[$p]:-}" ]] || printf '%s\t%s\n' "${KIZ_CHECKED[$p]}" "$p" || saved=false
+      done
+    } > "$state/checked.new" 2>/dev/null || saved=false
+    if ! $saved || ! mv -f "$state/checked.new" "$state/checked" 2>/dev/null; then
+      rm -f "$state/checked.new"
+      status="no_save"   # it looked; kiz server's cards say what (D2)
+    fi
+  fi
+  local left_list="" slow_list="" s
+  [[ ${#left64[@]} -eq 0 ]] || left_list="$(IFS=,; printf '%s' "${left64[*]}")"
+  # the three slowest apps: what to skip when the run is out of time
+  while IFS=$'\t' read -r t b64; do
+    [[ -n "$b64" ]] || continue
+    slow_list+="${slow_list:+,}{\"app64\":\"$b64\",\"s\":$t}"
+  done < <(for s in ${KIZ_SLOW[@]+"${KIZ_SLOW[@]}"}; do printf '%s\n' "$s"; done | sort -t $'\t' -k1,1rn | head -n 3)
+  printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","status":"%s","apps":%d,"checked":%d,"not_checked":%d,"left64":[%s],"slow":[%s]}\n' \
+    "$KIZ_RUN" "$KIZ_SKIP_SUM" "$started" "$(date +%s)" "$status" "$total" "$checked_now" $(( total - checked_now )) "$left_list" "$slow_list"
+  return 0
+}
+
+(return 0 2>/dev/null) && return 0   # sourced (tests): define the functions only
+kiz_agent_main
+exit 0

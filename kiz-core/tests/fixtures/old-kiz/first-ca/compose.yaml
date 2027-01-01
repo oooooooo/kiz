@@ -1,0 +1,412 @@
+# kiz — kiz server stack.
+# Always run through ./kiz (it passes versions.env and .env), e.g. `./kiz up -d`.
+name: kiz
+
+include:
+  # Official Wazuh single-node deployment, fetched by scripts/install.sh at the pinned
+  # WAZUH_VERSION, plus our override that narrows what is exposed.
+  - path:
+      - vendor/wazuh-docker/single-node/docker-compose.yml
+      - compose/wazuh.override.yml
+    # Included files do not see --env-file values; give them the same files explicitly.
+    env_file:
+      - versions.env
+      - .env
+
+services:
+  zabbix-db:
+    # each image pinned by digest in versions.env. ":-", not ":?": a missing one would stop ./kiz stop and
+    # ./kiz status too; ./kiz starts nothing without it (kiz_images_pinned)
+    image: ${POSTGRES_IMAGE:-}
+    restart: always
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD:?run ./kiz install first}
+      POSTGRES_DB: zabbix
+    volumes:
+      # PostgreSQL 18+ images keep data in /var/lib/postgresql/<major>/docker
+      - zabbix-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zabbix -d zabbix"]
+      interval: 10s
+      retries: 30
+
+  zabbix-server:
+    image: ${ZABBIX_SERVER_IMAGE:-}
+    restart: always
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+    ports:
+      # Agents (active checks, autoregistration) and zabbix_sender connect here.
+      - "${KIZ_AGENT_LISTEN:-127.0.0.1}:10051:10051"
+    depends_on:
+      zabbix-db:
+        condition: service_healthy
+
+  zabbix-web:
+    image: ${ZABBIX_WEB_IMAGE:-}
+    restart: always
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+      PHP_TZ: ${KIZ_TIMEZONE:-Asia/Tokyo}
+    ports:
+      # Local only. Reach it through VPN / SSH tunnel / Zero Trust, never directly.
+      - "127.0.0.1:${KIZ_ZABBIX_WEB_PORT:-5491}:8080"
+    depends_on:
+      - zabbix-server
+
+  # Watches this server itself: CPU / memory / disks / network, and the kiz processes.
+  # Reports as Zabbix's built-in "Zabbix server" host (active checks only, nothing listens).
+  # Host PID namespace = it can read every process list on the host; it gets no Docker socket.
+  zabbix-agent:
+    image: ${ZABBIX_AGENT_IMAGE:-}
+    restart: always
+    network_mode: host
+    pid: host
+    environment:
+      ZBX_HOSTNAME: Zabbix server
+      # Host network: the default "zabbix-server" does not resolve. The image also uses this
+      # as the active-checks server (port 10051), so ZBX_ACTIVESERVERS must stay unset.
+      ZBX_SERVER_HOST: 127.0.0.1
+      ZBX_PASSIVE_ALLOW: "false"
+      # its own key (bootstrap.SELF_PSK_IDENTITY): without one, anyone who reached 10051 could send its values
+      ZBX_TLSCONNECT: psk
+      ZBX_TLSPSKIDENTITY: kiz-self
+      ZBX_TLSPSK: ${KIZ_ZABBIX_SELF_PSK:?run ./kiz update}
+    volumes:
+      # read-only; ./kiz adds rslave (see disks mounted later) where / is a shared mount
+      - /:/hostfs:${KIZ_HOSTFS_MODE:-ro}
+    depends_on:
+      - zabbix-server
+
+  kiz-core:
+    build:
+      context: ./kiz-core
+      # every step again (./kiz install, ./kiz update, a start that finds no image): a cached layer would keep the
+      # Debian packages of the day it was made, and the Dockerfile's apt-get upgrade would bring no new fix
+      no_cache: true
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE}
+        DISTROLESS_IMAGE: ${DISTROLESS_IMAGE}
+        KIZ_SOURCE_REV: ${KIZ_SOURCE_REV:-}     # set by ./kiz: the commit, for the dashboard's source link
+    image: kiz/kiz-core:local
+    # cannot change its own code or leave files outside its volumes if taken over (/tmp in memory)
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: always
+    # Channel secrets (only those referenced in config/kiz.toml) are added by
+    # compose/notify.generated.yml, which ./kiz regenerates on every call.
+    environment:
+      KIZ_DASHBOARD_PORT: ${KIZ_DASHBOARD_PORT:-5490}   # only to name the screens in messages (kiz_core/ports.py)
+      KIZ_ZABBIX_WEB_PORT: ${KIZ_ZABBIX_WEB_PORT:-5491}
+      KIZ_WAZUH_WEB_PORT: ${KIZ_WAZUH_WEB_PORT:-5492}
+      ZABBIX_URL: http://zabbix-web:8080/api_jsonrpc.php
+      KIZ_ALERTMANAGER_URL: http://alertmanager:9093   # kiz_core/metrics.py: the cards, and the watchdog
+    # default: Zabbix and the rest as before; kiz-metrics: Alertmanager posts here (port 8091, not published)
+    networks: [default, kiz-metrics]
+    volumes:
+      - ./config:/etc/kiz:ro
+      - kiz-state:/var/lib/kiz
+      - kiz-agent-spool:/var/lib/kiz-agent-spool:ro   # ./kiz scan: when each kiz agent last reported
+      # the kiz agents' lock files for kiz-agent-scan, and its reports (kiz_core/agent_apps.py): each side writes one
+      - kiz-agent-scan-in:/var/lib/kiz-agent-scan/in
+      - kiz-agent-scan-out:/var/lib/kiz-agent-scan/out:ro
+    depends_on:
+      - zabbix-web
+
+  # The new monitoring (docs/decisions.md 82. and 87.), beside Zabbix until it replaces it. kiz server's own Collector
+  # sends its memory and disks to VictoriaMetrics; vmalert judges them by compose/vmalert/rules.yml (its alerts' state
+  # kept in VictoriaMetrics over restarts); Alertmanager posts what it says to kiz-core, which sends the messages and
+  # makes the cards. Two networks: the Collector reaches only VictoriaMetrics (kiz-metrics-in); kiz-core, vmalert
+  # and Alertmanager meet on kiz-metrics, and kiz-core takes posts only from Alertmanager's address.
+  victoriametrics:
+    image: ${VICTORIAMETRICS_IMAGE:-}
+    restart: always
+    command: ["-storageDataPath=/storage", "-retentionPeriod=90d", "-opentelemetry.usePrometheusNaming",
+              "-httpListenAddr=:8428"]
+    volumes:
+      - kiz-metrics:/storage
+    # not published: its API has no login of its own
+    networks: [kiz-metrics-in, kiz-metrics]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  vmalert:
+    image: ${VMALERT_IMAGE:-}
+    restart: always
+    command: ["-rule=/etc/vmalert/rules.yml", "-evaluationInterval=1m",
+              "-datasource.url=http://victoriametrics:8428",
+              "-remoteWrite.url=http://victoriametrics:8428", "-remoteRead.url=http://victoriametrics:8428",
+              "-notifier.url=http://alertmanager:9093"]
+    volumes:
+      - ./compose/vmalert/rules.yml:/etc/vmalert/rules.yml:ro
+    networks: [kiz-metrics]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [victoriametrics, alertmanager]
+
+  alertmanager:
+    image: ${ALERTMANAGER_IMAGE:-}
+    restart: always
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager",
+              "--cluster.listen-address="]
+    volumes:
+      - ./compose/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - kiz-alertmanager:/alertmanager
+    networks: [kiz-metrics]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # kiz server itself as the first server of the new monitoring (zabbix-agent does the same for Zabbix). It reads the
+  # host's / read-only, as zabbix-agent does; it runs as the image's own user (10001), not root.
+  kiz-collector:
+    image: ${OTELCOL_IMAGE:-}
+    restart: always
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ./compose/kiz-collector/collector.yaml:/etc/otelcol/collector.yaml:ro
+      # read-only; ./kiz adds rslave (see disks mounted later) where / is a shared mount
+      - /:/hostfs:${KIZ_HOSTFS_MODE:-ro}
+    networks: [kiz-metrics-in]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [victoriametrics]
+
+  # The target servers' way in (docs/decisions.md 86.). kiz's CA gives each target its own certificate for 7 days
+  # (a one-time token per name: ./kiz agent-key --copy otel <name>); the target renews it itself. The official image,
+  # started by kiz's script (compose/step-ca/start.sh): the image's own start prints the password to the log.
+  step-ca:
+    image: ${STEP_CA_IMAGE:-}
+    restart: always
+    entrypoint: ["/bin/bash", "/kiz/start.sh"]
+    environment:
+      KIZ_CA_PASSWORD: ${KIZ_CA_PASSWORD:-}   # scripts/agent-key.sh env makes it; never changed once the CA is set up
+    volumes:
+      - ./compose/step-ca:/kiz:ro
+      - kiz-ca:/home/step
+    ports:
+      - "${KIZ_AGENT_LISTEN:-127.0.0.1}:9000:9000"   # the targets get and renew their certificates here
+    networks: [kiz-ca]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]   # step-ca's binary carries it: without it, it is not run at all
+    security_opt: ["no-new-privileges:true"]
+
+  # The targets' Collectors post here with their certificates (kiz_core/otlp_gateway.py): only POST /v1/metrics, the
+  # values go to VictoriaMetrics under the certificate's name. It reads its own certificate from the CA's volume
+  # (read-only, through the CA's group: the CA's keys are its user's alone) and reaches only VictoriaMetrics.
+  otlp-gateway:
+    image: kiz/kiz-core:local
+    restart: always
+    command: ["otlp-gateway"]
+    group_add: ["1000"]   # step's group in the step-ca image: the gateway's key is readable by it
+    volumes:
+      - kiz-ca:/kiz-ca:ro
+      - kiz-otlp:/var/lib/kiz-otlp   # when each target last sent, and its certificate's end (kiz-core reads it)
+    ports:
+      - "${KIZ_AGENT_LISTEN:-127.0.0.1}:4318:4318"
+    networks: [kiz-otlp, kiz-metrics-in]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [step-ca, victoriametrics]
+
+  # Trivy on the lock and version files of the apps the kiz agents found (compose/kiz-agent-scan/scan.sh), one run at
+  # a time: the official image as it is. It reads what kiz-core wrote and writes only its reports and Trivy's
+  # database. Lock files come from the targets: it holds nothing of kiz's (no secrets, no other volume) and has a
+  # network of its own (the database is fetched; --offline-scan asks no other service about the packages).
+  kiz-agent-scan:
+    image: ${TRIVY_IMAGE:-}
+    restart: always
+    entrypoint: ["/bin/sh", "/etc/kiz-agent-scan/scan.sh"]
+    user: "10001:10001"
+    volumes:
+      - ./compose/kiz-agent-scan/scan.sh:/etc/kiz-agent-scan/scan.sh:ro
+      - kiz-agent-scan-in:/var/lib/kiz-agent-scan/in:ro
+      - kiz-agent-scan-out:/var/lib/kiz-agent-scan/out
+    networks: [kiz-agent-scan]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # when memory runs out, the kernel stops this container first, not the indexer or Zabbix (like ./kiz's scans)
+    oom_score_adj: 1000
+    depends_on:
+      - kiz-core
+
+  # Read-only dashboard (problems + next steps, trends). Uses a read-only Zabbix API token
+  # that bootstrap writes to the kiz-state volume; it never sees the Admin password.
+  kiz-dashboard:
+    image: kiz/kiz-core:local
+    # cannot change its own code or leave files outside its volumes if taken over (/tmp in memory)
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: always
+    command: ["dashboard"]
+    environment:
+      KIZ_DASHBOARD_PORT: ${KIZ_DASHBOARD_PORT:-5490}   # only to name the screens in messages (kiz_core/ports.py)
+      KIZ_ZABBIX_WEB_PORT: ${KIZ_ZABBIX_WEB_PORT:-5491}
+      KIZ_WAZUH_WEB_PORT: ${KIZ_WAZUH_WEB_PORT:-5492}
+      ZABBIX_URL: http://zabbix-web:8080/api_jsonrpc.php
+      KIZ_SOURCE_URL: ${KIZ_SOURCE_URL:-https://github.com/oooooooo/kiz}   # a modified kiz points this at its own source (AGPL-3.0)
+      KIZ_SHARE_HOST: ${KIZ_SHARE_HOST:-}   # the shared name is answered too; any other Host is refused (DNS rebinding)
+      KIZ_SHARE_TEAM: ${KIZ_SHARE_TEAM:-}   # Cloudflare Access: requests to the shared name must carry its token
+      KIZ_SHARE_AUD: ${KIZ_SHARE_AUD:-}     # ... for this application (dashboard/access.py)
+    ports:
+      - "127.0.0.1:${KIZ_DASHBOARD_PORT:-5490}:8090"   # local only, like Zabbix. 5490: K-I-Z on a phone keypad
+    volumes:
+      - kiz-state:/var/lib/kiz:ro
+    depends_on:
+      - kiz-core
+
+  # Wazuh alerts -> Zabbix (trapper) -> dashboard. Reads alerts.json read-only; needs the wazuh group
+  # (gid 999 in the official image) for that file, and nothing else: no ports, no Docker socket.
+  wazuh-forward:
+    image: kiz/kiz-core:local
+    restart: always
+    command: ["wazuh-forward"]
+    group_add:
+      - "${KIZ_WAZUH_GID:-999}"
+    environment:
+      KIZ_WAZUH_MIN_LEVEL: ${KIZ_WAZUH_MIN_LEVEL:-7}   # Wazuh rule level 0-15; 7+ = worth a look
+    volumes:
+      - wazuh_logs:/wazuh-logs:ro
+      - kiz-state:/var/lib/kiz
+      # the kiz agents' lines, per agent and day (kiz_core/wazuh.py Spool). A volume of its own, on the same disk:
+      # Spool caps what each target sends, and a full disk never stops the forwarding of Wazuh's alerts
+      - kiz-agent-spool:/var/lib/kiz-agent-spool
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - zabbix-server
+      - kiz-core
+
+  # The only way to the Wazuh screen: refuses requests not addressed to this machine (DNS rebinding),
+  # because the screen is plain http (compose/wazuh-guard/Caddyfile). Local only, like Zabbix.
+  wazuh-web-guard:
+    image: ${CADDY_IMAGE:-}
+    restart: always
+    command: ["caddy", "run", "--config", "/etc/kiz-wazuh-guard/Caddyfile", "--adapter", "caddyfile"]
+    ports:
+      - "127.0.0.1:${KIZ_WAZUH_WEB_PORT:-5492}:8080"
+    volumes:
+      - ./compose/wazuh-guard/Caddyfile:/etc/kiz-wazuh-guard/Caddyfile:ro
+    tmpfs: [/data, /config]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - wazuh.dashboard
+
+  # Deletes Wazuh's daily alert files after a year (KIZ_WAZUH_KEEP_DAYS); Wazuh itself never does.
+  # The searchable copy in the indexer is kept 90 days by ./kiz update (scripts/update-wazuh-retention.sh).
+  # Runs as the wazuh user (it owns the files) with only the logs volume: no network, no other data.
+  wazuh-retention:
+    image: kiz/kiz-core:local
+    restart: always
+    command: ["wazuh-retention"]
+    user: "${KIZ_WAZUH_UID:-999}:${KIZ_WAZUH_GID:-999}"
+    environment:
+      KIZ_WAZUH_KEEP_DAYS: ${KIZ_WAZUH_KEEP_DAYS:-365}
+    volumes:
+      - wazuh_logs:/wazuh-logs
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # ---- Sharing (off unless `./kiz share setup` was run: it sets COMPOSE_PROFILES=share in .env) ----
+  # Browser -> Cloudflare Access (passkeys or Entra ID) -> Cloudflare Tunnel -> share-tunnel -> kiz-dashboard.
+  # cloudflared connects out: no port is opened on kiz server. The dashboard also checks Access's token
+  # itself (kiz_core/dashboard/access.py), so a missing Access application does not publish it.
+  share-tunnel:
+    image: ${CLOUDFLARED_IMAGE:-}
+    profiles: ["share"]
+    restart: always
+    # the token comes as a file only cloudflared's user reads, never as an environment variable
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/kiz_share_tunnel_token"]
+    secrets:
+      - source: kiz_share_tunnel_token
+        target: kiz_share_tunnel_token
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+    # not read_only: Compose copies a secret made from an environment variable into the container.
+    # cloudflared runs as its own non-root user (65532), with no capabilities and no privilege gain.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - kiz-dashboard
+
+  # One-shot: applies config/kiz.toml to Zabbix (`./kiz core bootstrap`).
+  # The only container that receives the Zabbix admin password; it exits when done.
+  kiz-bootstrap:
+    image: kiz/kiz-core:local
+    # cannot change its own code or leave files outside its volumes if taken over (/tmp in memory)
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["tools"]
+    environment:
+      ZABBIX_URL: http://zabbix-web:8080/api_jsonrpc.php
+      KIZ_ZABBIX_ADMIN_PASSWORD: ${KIZ_ZABBIX_ADMIN_PASSWORD:?run ./kiz install first}
+      # the target servers' Zabbix agents register only with this key (bootstrap.py, agent-key.sh)
+      KIZ_ZABBIX_AGENT_PSK: ${KIZ_ZABBIX_AGENT_PSK:?run ./kiz update}
+      # each target's own Zabbix key comes from it (zabbix-host-key). Not ":?": an .env from before has none
+      # until ./kiz update makes it, and ./kiz stop or ./kiz logs must still work then; kiz-core refuses it empty
+      KIZ_ZABBIX_AGENT_MASTER_KEY: ${KIZ_ZABBIX_AGENT_MASTER_KEY:-}
+      # kiz server's own agent sends only with this one (selfmon.py)
+      KIZ_ZABBIX_SELF_PSK: ${KIZ_ZABBIX_SELF_PSK:?run ./kiz update}
+    volumes:
+      - ./config:/etc/kiz:ro
+      - kiz-state:/var/lib/kiz      # writes the dashboard's read-only API token
+    command: ["bootstrap"]
+
+volumes:
+  zabbix-db:
+  kiz-state:
+  kiz-metrics:
+  kiz-alertmanager:
+  kiz-ca:
+  kiz-otlp:
+  kiz-agent-spool:
+  kiz-agent-scan-in:
+  kiz-agent-scan-out:
+
+networks:
+  kiz-agent-scan:
+  # not internal: their ports are published for the targets (an internal network publishes none)
+  kiz-ca:
+  kiz-otlp:
+  # internal: the new parts reach nothing outside kiz server (kiz-core goes out through default)
+  kiz-metrics-in:
+    internal: true
+  kiz-metrics:
+    internal: true
+
+secrets:
+  kiz_share_tunnel_token:
+    environment: KIZ_SHARE_TUNNEL_TOKEN   # the value stays in .env; compose hands it over as a file

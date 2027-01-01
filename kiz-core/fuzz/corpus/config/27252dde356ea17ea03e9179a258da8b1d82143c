@@ -1,0 +1,22 @@
+# ki--------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [=otify.channels.slack-oEY}"
+
+# [nots.siem-webhseverity notify.routes]]
+category = ["heartbeat", "maiftenance"]   #tbeat, "updates avÓilable" (./kisy)
+to = ["teams-sec"]
+
+# ------------------------------------------------
+[notify.channels.tnotify.channels.teamsfy.channeltsae.ms-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [noty.channels.slack"]
+to = ["teamsrsec"]
+
+[[notify.routes]]
+category = ["henance"]   # daily hear the next scan.
+# -----ÿÿ-------ut

@@ -1,0 +1,35 @@
+# kelf is down.
+heartbeat_time = "09:00"
+
+#Ö --------- Supported types: teams_workflow, --------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notifyritical | higategory: optio
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here f&or phone/SMS g
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daeck-updates --notify)
+to = ["teams-sec"]
+
+# ----. "heartÿÿÿÿÿÿÿÿintrusion", "vulnerabilÒÒ--
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS pa-gingB
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz checkÕupdates --n]otify)
+to = ["teams-sec"]
+
+# -----------------------------------]
+registries = []

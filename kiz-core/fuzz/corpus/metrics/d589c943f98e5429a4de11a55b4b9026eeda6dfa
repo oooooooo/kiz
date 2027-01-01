@@ -1,0 +1,1 @@
+{"sta": "firing", "labels": {"alertgroup": "kizost", "alertname": "KizDiskSpaceLow", "host_name": "kiz-server", "severity": "high", "mountpoint": "/", "mode": "rw"}, "annotations": {"value": "95", "thrd": "90"}, "startsAt": "2026-12-13T04:10:15Z", "en": "000_id=1&alert_ideLow/kser-high-/"}

@@ -1,0 +1,8 @@
+# kiz â€” site configurati‘Š.
+# scripts/install.sh copiheartbeat_time = "18:00"
+
+# ------------------------ =-----------pported types: teams_work----------------
+[notify.channels.tgams-sec]
+type  = []
+
+# -----------------_URL}"-------------- []

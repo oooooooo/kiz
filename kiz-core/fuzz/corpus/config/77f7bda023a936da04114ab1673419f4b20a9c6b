@@ -1,0 +1,14 @@
+# --novify---------)
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# pagerdut_key = "${PAGERDUTY_ROUTINGA_KEY}"ÓÒÒÒÒÒÒÌ--1-
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]       # y" here foing
+
+[[notify.routes]]
+severity = ["high"]
+to = ["eatms-seeaintenance"]   # daily heartbeat, "updates available (.ÿÿÿÿ guration.
+# sc

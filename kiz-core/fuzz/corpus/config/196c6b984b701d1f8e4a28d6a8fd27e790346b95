@@ -1,0 +1,8 @@
+# --
+[notify.channels.c]
+type=  "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+#  p
+[[notify.routes.rout]]
+y = "v¹u"
+#- 

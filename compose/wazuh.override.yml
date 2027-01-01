@@ -1,0 +1,94 @@
+# Narrow the official Wazuh single-node exposure, and replace its published default passwords with
+# the ones in .env (made by scripts/install-wazuh-passwords.sh).
+# Requires Docker Compose v2.24.4+ (!reset / !override). Paths are relative to the official compose
+# file's folder, vendor/wazuh-docker/single-node.
+# The images: kiz's, pinned by digest in versions.env, in place of the official file's tags (./kiz checks that the
+# official file names the same version, WAZUH_VERSION). ":-", not ":?": a missing one would stop ./kiz stop and
+# ./kiz status too; ./kiz starts nothing without it (kiz_images_pinned).
+services:
+  wazuh.manager:
+    image: ${WAZUH_MANAGER_IMAGE:-}
+    ports: !override
+      # Agent ports. KIZ_AGENT_LISTEN is 127.0.0.1 on a dev Mac and 0.0.0.0 on the server
+      # (set in .env by scripts/install.sh). Restrict 0.0.0.0 with the server firewall / security group.
+      # No 1515 (enrollment): each agent connects with the key kiz made for it (./kiz agent-key wazuh <name>).
+      - "${KIZ_AGENT_LISTEN:-127.0.0.1}:1514:1514"   # agent events
+      - "127.0.0.1:55000:55000"     # Wazuh API: local only
+    environment:
+      # Empty on purpose: the official start-up would put it in a sed argument (seen by ps) and in
+      # filebeat.yml in plain text. It comes as a secret instead (below).
+      - INDEXER_PASSWORD=
+      - API_PASSWORD=${KIZ_WAZUH_API_PASSWORD:?run ./kiz update}         # wazuh-wui, set on every start
+    # ... as a file only root reads in the container (not in docker inspect), which kiz's hook puts
+    # into Filebeat's and Wazuh's keystores on every start (compose/wazuh-manager/kiz-indexer-password.sh)
+    secrets:
+      - source: kiz_wazuh_indexer_password
+        target: kiz_wazuh_indexer_password
+        mode: 0400
+    # a changed settings copy, rule or hook (below) recreates the container: its start-up copies them at start only
+    labels:
+      kiz.manager-conf: ${KIZ_WAZUH_MANAGER_CONF_SHA:?run ./kiz update}
+    # merged with the official volumes by target (no !override: that would drop them, the agents' keys among them)
+    volumes:
+      # the official settings with enrollment closed (made by ./kiz: see generate_wazuh_manager_conf), in place of
+      # the official wazuh_manager.conf. If the file is missing, starting fails instead of Docker making a folder.
+      - type: bind
+        source: ../../../compose/wazuh-manager.generated.conf
+        target: /wazuh-config-mount/etc/ossec.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../../compose/wazuh-manager/kiz-indexer-password.sh
+        target: /entrypoint-scripts/kiz-indexer-password.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      # the kiz agent's lines (compose/wazuh-manager/kiz_rules.xml): copied into /var/ossec/etc/rules by the official
+      # start-up on every start. Not bound into that folder: it is a volume, and a bound file leaves an empty file
+      # behind there when the bind goes away.
+      - type: bind
+        source: ../../../compose/wazuh-manager/kiz_rules.xml
+        target: /wazuh-config-mount/etc/rules/kiz_rules.xml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../../compose/wazuh-manager/kiz-filebeat-drop.sh
+        target: /entrypoint-scripts/kiz-filebeat-drop.sh
+        read_only: true
+        bind:
+          create_host_path: false
+
+  wazuh.indexer:
+    image: ${WAZUH_INDEXER_IMAGE:-}
+    ports: !reset []                # OpenSearch must not be reachable from outside
+
+  wazuh.dashboard:
+    image: ${WAZUH_DASHBOARD_IMAGE:-}
+    ports: !reset []                # reached only through wazuh-web-guard (compose.yaml), which checks Host
+    environment:
+      - INDEXER_PASSWORD=             # not used by the screen; empty so the default is not kept either
+      - DASHBOARD_PASSWORD=${KIZ_WAZUH_KIBANASERVER_PASSWORD:?run ./kiz update}
+      - API_PASSWORD=${KIZ_WAZUH_API_PASSWORD:?run ./kiz update}
+    # The official list without the API settings file (wazuh.yml), which has the default API password
+    # written in it: without it, the screen writes its API settings from API_PASSWORD into its own
+    # volume (wazuh-dashboard-config) at the first start.
+    volumes: !override
+      - ./config/wazuh_indexer_ssl_certs/wazuh.dashboard.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem
+      - ./config/wazuh_indexer_ssl_certs/wazuh.dashboard-key.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem
+      - ./config/wazuh_indexer_ssl_certs/root-ca.pem:/usr/share/wazuh-dashboard/certs/root-ca.pem
+      # The settings with TLS off (made by ./kiz: see generate_wazuh_dashboard_conf). If the file is
+      # missing, starting fails instead of Docker making a root-owned folder there.
+      - type: bind
+        source: ../../../compose/wazuh-dashboard.generated.yml
+        target: /usr/share/wazuh-dashboard/config/opensearch_dashboards.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - wazuh-dashboard-config:/usr/share/wazuh-dashboard/data/wazuh/config
+      - wazuh-dashboard-custom:/usr/share/wazuh-dashboard/plugins/wazuh/public/assets/custom
+
+secrets:
+  kiz_wazuh_indexer_password:
+    environment: KIZ_WAZUH_ADMIN_PASSWORD   # the value stays in .env; compose hands it over as a file

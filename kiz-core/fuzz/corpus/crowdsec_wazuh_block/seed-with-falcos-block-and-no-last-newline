@@ -1,0 +1,8 @@
+<ossec_config>
+  <client>
+    <server><address>kizsrv</address></server>
+  </client>
+</ossec_config>
+<!-- kiz-falco: begin -->
+<ossec_config/>
+<!-- kiz-falco: end -->

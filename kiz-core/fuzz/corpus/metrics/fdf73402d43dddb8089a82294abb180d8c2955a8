@@ -1,0 +1,1 @@
+{ "labels": {"alrtp": "kt", "alertname": "KizDiskSpaceLow", "host_name": "kiz-server", "severity": "high", "mountpoint": "/"}, "startsAt": "2025-12-13T01", "en": "000_i-/"}

@@ -1,0 +1,12 @@
+# te---
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notid]
+# type 
+[[notify.routes]]
+carogtye = ["heat", "mai@tenance"]   # daien-sl -ovify)
+to = ["teams-sec"]
+
+#--Ã_““-

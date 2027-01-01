@@ -1,0 +1,17 @@
+# The guard in front of the Wazuh screen (service wazuh-web-guard). The screen is plain http because
+# it is opened through the SSH tunnel or on this machine; without TLS a web page could reach it under
+# its own name (DNS rebinding), so only requests addressed to this machine are let through.
+# Caddy's host matcher ignores the port and the case (localhost:5492 and LOCALHOST pass).
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	@local host localhost 127.0.0.1 ::1
+	handle @local {
+		reverse_proxy wazuh.dashboard:5601
+	}
+	respond "Open the Wazuh screen at http://localhost (through the SSH tunnel)." 421
+}

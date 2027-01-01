@@ -1,0 +1,1 @@
+{"ta": "firg", "labels": {"alrtgroup": "kizost", "alertname": "KizDiskSpaceLow", "host_name": "kiz-server", "severity": "high", "mountpoint": "/", "mode": "rw"}, "annotations": {"valued": "90"}, "startsAt": "2026-12-13T04:10:15Z", "en": "000_it-/"}

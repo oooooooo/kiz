@@ -1,0 +1,8 @@
+# k
+[notify.channels.te]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+
+[[notify.routes]]
+severity = ["high"]

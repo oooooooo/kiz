@@ -1,0 +1,58 @@
+<!--
+  kiz: the kiz agent's lines (written by kiz; the official start-up copies it from /wazuh-config-mount into
+  /var/ossec/etc/rules, which Wazuh's default rule_dir loads). The kiz agent prints one JSON object per line from
+  the Wazuh agent's command wodle (tag kiz-agent, scripts/wazuh-agent-setup.sh). Checked on the dev EC2's manager
+  4.14.9 on 2026-11-16: the line's JSON goes under data and cannot change the alert's agent, location or rule.
+
+  100501: any kiz-shaped line is first a forged one (High). Only the child below lowers the wodle's own lines.
+  100500: the wodle's lines, by the whole location "(<agent name>) any->command_kiz-agent" (kiz registers every
+  agent with the IP any): a log file named "x->command_kiz-agent" ends the same way and stays 100501.
+  Each rule has one group: Filebeat (kiz-filebeat-drop.sh) and wazuh-forward match "groups":["kiz_agent"] exactly.
+
+  100510: Falco's events on a target (scripts/falco-agent-setup.sh): a JSON line per event, which the Wazuh agent
+  reads from /var/log/kiz-falco/events.json (a file only root writes). Only that whole path: another log with the same
+  shape is no Falco event. Level 10 (High: a card, and a message): kiz turns on only the rules whose scenes it wants
+  told (docs/decisions.md 83.). Checked on the dev EC2's manager 4.14 on 2026-12-16 with Falco 0.45.2.
+
+  100520: CrowdSec's alerts on a target (scripts/crowdsec-agent-setup.sh): a JSON line per alert, from
+  /var/lib/kiz-crowdsec/alerts/alerts.json (only root and CrowdSec's user write there), with the scenario's name and the attacker's address (srcip),
+  and only for the scenarios the line turns on (scripts/crowdsec-items.txt, by the names inside those files). Level
+  10, as Wazuh's own rule for SSH password guessing (5712). Each name whole (^...$|^...$): Wazuh's OS_Regex has no
+  ( | ) groups, as rule 100510 is written.
+-->
+<group name="kiz_forged,">
+  <rule id="100501" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="kiz">^agent$</field>
+    <description>kiz: a line shaped like the kiz agent's from somewhere else than the kiz agent (forged)</description>
+  </rule>
+</group>
+
+<group name="kiz_agent,">
+  <rule id="100500" level="3">
+    <if_sid>100501</if_sid>
+    <location type="pcre2">^\([A-Za-z0-9._-]+\) any->command_kiz-agent$</location>
+    <description>kiz: a line from the kiz agent</description>
+    <options>no_full_log</options>
+  </rule>
+</group>
+
+<group name="kiz_falco,">
+  <rule id="100510" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="source">^syscall$</field>
+    <field name="rule">^User mgmt binaries$|^Write below etc$|^Adding ssh keys to authorized_keys$|^Terminal shell in container$|^Read sensitive file untrusted$|^Launch Ingress Remote File Copy Tools in Container$</field>
+    <location type="pcre2">^\([A-Za-z0-9._-]+\) any->/var/log/kiz-falco/events\.json$</location>
+    <description>kiz: Falco: $(rule)</description>
+  </rule>
+</group>
+
+<group name="kiz_crowdsec,">
+  <rule id="100520" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="crowdsec">^alert$</field>
+    <field name="scenario">^crowdsecurity/ssh-bf$|^crowdsecurity/ssh-bf_user-enum$|^crowdsecurity/ssh-slow-bf$|^crowdsecurity/ssh-slow-bf_user-enum$|^crowdsecurity/http-probing$|^crowdsecurity/http-admin-interface-probing$|^crowdsecurity/http-bad-user-agent$|^crowdsecurity/http-sensitive-files$|^crowdsecurity/http-path-traversal-probing$|^crowdsecurity/http-sqli-probbing-detection$|^crowdsecurity/http-xss-probbing$</field>
+    <location type="pcre2">^\([A-Za-z0-9._-]+\) any->/var/lib/kiz-crowdsec/alerts/alerts\.json$</location>
+    <description>kiz: CrowdSec: $(scenario) from $(srcip)</description>
+  </rule>
+</group>

@@ -1,0 +1,39 @@
+# kiz â€” site conMfist)
+# category: optional, e.g. "heartbeat", "intrusion", "vulnerabil---------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [noti------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagephone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updateheck-updates --notify)
+to = ["teams-sec"]
+
+# ---# ---------------------------------------------------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat/kiz check-updates --notify)
+to = ["teams-sec"]
+
+# ------ms-sec"]
+
+[[notify.routes]]
+category = ["heÿÿÿÿÿÿÿÿÿÿÿÿartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz check-updates --novify)
+to = ["teams-sec"]
+
+# ------

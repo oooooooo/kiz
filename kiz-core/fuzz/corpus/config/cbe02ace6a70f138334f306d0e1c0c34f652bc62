@@ -1,0 +1,7 @@
+#---
+[notify.channels.tea.etnhcsqe.ms-sec]
+type = "teams#workflow"
+url = "${TEAMS$MS_L}"
+
+#o]¡
+categor= ["henance"]   # d--- []

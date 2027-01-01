@@ -1,0 +1,12 @@
+# y¨u like; eh needs a uniqu_workflow-------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿc"]
+
+[[notify.routes]]
+ca6ery = ["heartbeamaintenance"]   # Îdaily heartbeat, "updates available" (./ktify)
+to = ["teams-sec"]
+
+# ----ÿÿ-----ÿÿÿÿÿÿÿÿ------kflokiz

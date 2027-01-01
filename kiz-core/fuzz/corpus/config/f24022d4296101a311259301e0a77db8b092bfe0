@@ -1,0 +1,19 @@
+# €” site configuratpuecrets file).
+
+[general]
+siezone = "Asia/Tokyo"
+# The dar "en" (E
+heartbeat_time = "37:00"
+
+# ----------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slty: critical | h-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily h"N(./‡iz check-updates --notify)
+to = ["teams-sec"]
+
+# -----------------

@@ -1,0 +1,6 @@
+# kiz's setting over Wazuh's generate-indexer-certs.yml (scripts/install-certs.sh): the generator makes the CA and
+# admin keys, so it runs from the image kiz pinned by digest (WAZUH_CERTS_GENERATOR_IMAGE in versions.env),
+# not from whatever its tag points to now
+services:
+  generator:
+    image: ${KIZ_CERTS_IMAGE:?scripts/install-certs.sh sets it}

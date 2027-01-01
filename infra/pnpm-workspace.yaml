@@ -1,0 +1,14 @@
+# Do not take a release younger than 14 days (supply-chain attacks are usually found and pulled by then)
+minimumReleaseAge: 20160
+
+auditConfig:
+  ignoreGhsas:
+    # picomatch <= 4.0.7 ReDoS (High, no fixed version yet): only vitest, the developers' test of infra/, uses it,
+    # on its own test file globs; nothing of it reaches kiz server or users. Remove once a fixed picomatch is out.
+    - GHSA-fc5q-39xc-vjpf
+
+overrides:
+  # vite < 8.3.7: a development server open to the network lets others run code (GHSA-p4f5-76q4-ffq7, critical).
+  # Only vitest, the developers' test of infra/, uses vite, and never as a server; pinned to the fixed 8.3.8 (out
+  # 2026-11-11) so that the audit passes. Remove once vitest itself needs a fixed vite.
+  vite: 8.3.8

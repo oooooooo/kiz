@@ -1,0 +1,39 @@
+# kiz's rules for universalmutator on bash scripts (./dev mutate scripts/<file>): each line is a regular
+# expression, the arrow, and what a match becomes; universalmutator makes one changed copy per match.
+# A line without the arrow is ignored, so these comments never hold it.
+
+# comparisons and conditions turned around
+== ==> !=
+!= ==> ==
+&& ==> ||
+\|\| ==> &&
+-z ==> -n
+-n ==> -z
+-eq ==> -ne
+-ne ==> -eq
+-gt ==> -le
+-lt ==> -ge
+\[\[ ==> [[ !
+if ==> if !
+=~ \^ ==> =~ 
+\$ \]\] ==> ]]
+\{([0-9]+)\} ==> {1}
+
+# a refusal that lets it through, a check that refuses
+return 1 ==> return 0
+return 0 ==> return 1
+exit 1 ==> exit 0
+
+# a file test that takes any kind of file
+-f ==> -e
+-d ==> -e
+-L ==> -e
+
+# permissions opened up
+0700 ==> 0755
+0600 ==> 0644
+0644 ==> 0666
+
+# a removal, and any command at the start of a line, not run
+rm -rf ==> true
+^(\s*)([a-z_]+) ==> \1: \2

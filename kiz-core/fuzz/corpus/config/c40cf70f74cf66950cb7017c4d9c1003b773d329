@@ -1,0 +1,11 @@
+# kiz , pagerdut--
+[notify.channels.veams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+ #
+[notify.channels.slack-ops]
+# t.teams-sec]
+type= "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [ny.]

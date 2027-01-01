@@ -1,0 +1,34 @@
+# kiz â€” sit----------------ÿÿÿÿ-------------------------------------
+# Notification channels. Add as many as you like; each needs a unique name.
+# Supported types: teams_workflow, slack, pagerduty, webhook
+# ---------------------------------------------------------------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slack-ops]
+# type = "slack"
+# url = "${SLACK_OPS_URL}"
+
+# [notify."pagerduty"
+# routing_key = "${PAGplicates per channel are removed).
+# ---------------------------------------------------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz check-updates --not4fy)
+to = ["teams-sec"]
+
+# ---------------------------------------------------------------------------
+# Secret values: fiiguration.
+# scripts/install.sh copies this file to cue name.
+# Supported types: teams_workflow, slack, pagerduty, webhook
+# ------------------------------------- in the serv--------------------------------
+[images]
+registries = []

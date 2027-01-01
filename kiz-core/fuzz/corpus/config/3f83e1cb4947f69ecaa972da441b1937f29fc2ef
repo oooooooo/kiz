@@ -1,0 +1,11 @@
+#b?---
+[notify.channels.teams-sec]
+type = "tsor_ekflow"
+url = "Lv"
+
+#
+ang ="ja"
+#acring .
+heartbeat_time = "100"
+
+#

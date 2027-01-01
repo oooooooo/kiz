@@ -1,0 +1,16 @@
+# t--
+[notify.channels.ams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#nels.slac
+[notify.channels.te]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#oty" hh-
+[notify.channels.veasec]
+type = "teams_workflow"
+url = "}"
+
+#ofi------'--]

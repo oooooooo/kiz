@@ -1,0 +1,10 @@
+# gÿÿÿÿÿ-------Ò
+[notify.channels.teams-szc]
+type = "t"
+url = "${TEAMS_SEC_URL}"
+
+# [not on the pageÔ
+lang = "ja"
+# Daily "I ss]]
+severity = ["c"]
+to = ["teams-sec"]          # …‹t sca  

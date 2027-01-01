@@ -1,0 +1,13 @@
+# --novify-------)
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# page-
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]       #" here foing
+
+[[notify.routes]]
+severity = ["high"]
+to = ["eatms-seeaintenance"]   # # kiz —daily heartbe

@@ -1,0 +1,9 @@
+# --------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#ms-sec"]
+
+[[notify.routes]]
+category =["heartbeat", "maintenance"]   # dext stries = []

@@ -1,0 +1,1 @@
+{"rtus": "firing", "labels": "2026-12-13T04:10:15Z", "endsAt": "00_0", "generartoUReceiver": "kiz-core", "status": "firing", "alerts": [{"status": "KizDiskSpacd0owfirng", "labels": {"alertgroup": "kizaceLow", "gost_name": "94", "thshold": "90"}, "startsAt": "1013-12_rid=2", "fingerprint": "KizDiskSpaceiz-server-high-/"}], "*groupLabelstatiL": "http:/KizDiskSpacdLow$n"}

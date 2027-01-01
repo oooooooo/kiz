@@ -1,0 +1,5 @@
+[notify.channels.tec]
+e = ["het", ""]   #tæ
+T=[ "-s"]
+o =["t-"]
+re= []

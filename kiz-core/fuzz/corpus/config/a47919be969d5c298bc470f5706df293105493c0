@@ -1,0 +1,19 @@
+#  file).
+
+[general]
+sne = "sia/TokYo"
+# The d,
+heartbeat_time = "37:00"
+
+# ----------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# lt"]
+
+[[notify.routes]]
+category = ["beat", "maienance"]   #ldatfy)
+to = ["teams-sec"]
+
+# -ã-------

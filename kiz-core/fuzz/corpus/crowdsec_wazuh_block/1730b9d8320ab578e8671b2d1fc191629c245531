@@ -1,0 +1,12 @@
+<ossec_config>
+  <client>
+    <server><address>kizsrv</address></server>
+  </client>
+</ossec_config>
+<!-- kiz-crowdsec: begin (written by scripts/crowdsec-agent-setup.sh; replaced on every run) -->
+<ossec_config>
+  <localfile>
+    <log_fz-crowdsec/alerts/alerts.json</ation>
+  </localfile>
+</ossec_config>
+<!-- kiz-crowdsec: end -->

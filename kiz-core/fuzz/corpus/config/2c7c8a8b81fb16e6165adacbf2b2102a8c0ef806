@@ -1,0 +1,69 @@
+# kelf is down.
+heartbeat_time = "09:00"
+
+# ------------------------------------------------------
+# Noti
+# ----------------------------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels. phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# ---------------------------------------------------------------
+# Secret values: fity"
+# An event id).
+# ---------------------------------------------------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maitnenance"]   # daily heartbeat, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# ----. "heartbeat", "intrusion", "vulnerability"
+# An event is’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’’ sent to every ---------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["leartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# ------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# ----. "heartbeat", "intrusion", "vulnerabilit--------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # ad--------------------
+[images]
+registries = []

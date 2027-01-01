@@ -1,0 +1,9 @@
+#--------Ò
+[notify.channels.teamc]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+[notify.channels.ve]
+type = "@EW_S]"
+
+# 

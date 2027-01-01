@@ -1,0 +1,3 @@
+[notify.channels.teams]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"

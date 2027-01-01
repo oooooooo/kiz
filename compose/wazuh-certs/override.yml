@@ -1,0 +1,20 @@
+# kiz's settings over Wazuh's generate-indexer-certs.yml (scripts/install-certs.sh). The generator's start-up
+# downloads Wazuh's certificate tool and runs it as root unchecked: here it has no network, and its curl is kiz's
+# stand-in, which hands over the tool kiz downloaded and checked by its sha256 (versions.env).
+services:
+  generator:
+    network_mode: none
+    volumes:
+      # create_host_path: false: a missing file is an error, not a folder Docker makes as root
+      - type: bind
+        source: ${KIZ_CERTS_TOOL:?scripts/install-certs.sh sets it}
+        target: /kiz/wazuh-certs-tool.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${KIZ_CERTS_CURL:?scripts/install-certs.sh sets it}
+        target: /usr/local/bin/curl
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kiz</title>
+<style>
+:root{--bg:#0f1419;--panel:#161d24;--panel2:#1d2630;--line:#222c36;--text:#e6edf3;--muted:#9aa7b4;--soft:#c9d4de;
+--critical:#ff5d6c;--high:#ff9f43;--warning:#e8d36a;--ok:#2f7a50;--okcell:#173a26;--link:#8cc8ff;--code:#9be3b5;--stripe:#1f2934}
+*{box-sizing:border-box}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+html{background:#0f1419;min-height:100%}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:Inter,"Noto Sans JP","Hiragino Sans",system-ui,sans-serif}
+a{color:var(--link)}
+.wrap{max-width:1400px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:18px}
+/* the running version and its source (AGPL-3.0 section 13); filled in by server.py */
+#legal{position:fixed;right:12px;bottom:8px;z-index:5;max-width:calc(100vw - 24px);padding:4px 10px;border-radius:8px;background:var(--panel);color:var(--muted);font-size:11px;line-height:1.5;text-align:right}
+#legal a{color:var(--muted)}#legal a:hover{color:var(--link)}#legal svg{vertical-align:-2px}
+@media (max-width:640px){#legal{position:static;margin:0 16px 12px;max-width:none}}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px}
+.brand{font-size:17px;font-weight:700;color:var(--text);text-decoration:none}.brand:hover{color:var(--link)}
+nav.tabs{display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:12px}
+select.lang{margin-left:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
+nav.tabs button{min-height:40px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
+/* a phone: narrower tabs, so a tab's name is not broken in the middle */
+/* the unit of a tab's number (種類, か所): on a phone only on hover, the four tabs must fit one line */
+.bunit{font-weight:500}
+@media (max-width:640px){nav.tabs{gap:2px}nav.tabs button{padding:0 6px;gap:4px}nav.tabs .badge{padding:1px 5px}.bunit{display:none}}
+nav.tabs button[aria-selected=true]{background:#22303c;color:var(--text)}
+.badge{padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700}
+.panel{background:var(--panel);border-radius:16px;padding:18px}
+.bar{display:flex;height:16px;border-radius:8px;overflow:hidden;gap:2px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-size:13px;color:var(--soft);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+/* a small colored square (台帳: a server's level and kind) */
+.cell{width:26px;height:26px;padding:0;border-radius:6px;border:2px solid transparent;display:inline-flex;align-items:center;justify-content:center}
+/* 問題の多い場所: place | danger score (bar and points) | breakdown (on a phone the name takes the first line).
+   The columns are in px, not em: the heading row has a smaller font, and em columns would not line up */
+.hot{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,220px) minmax(120px,260px);gap:10px;align-items:center;padding:6px 8px;border-radius:6px}
+.hscore{display:flex;align-items:center;gap:8px}.hscore b{min-width:2.5em;text-align:right;font-variant-numeric:tabular-nums}
+.hbar{flex:1;height:8px;border-radius:4px;background:#22303c;overflow:hidden}.hbar i{display:block;height:100%}
+.hhead{font-size:12px;font-weight:700;color:var(--muted)}
+.hrow{width:100%;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.hrow:nth-of-type(odd){background:var(--stripe)}.hrow:hover,.hrow:focus-visible{outline:1px solid var(--link)}
+.hname{min-width:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;overflow-wrap:anywhere}
+.htype{font-size:12px;color:var(--muted)}
+.hcnt{display:flex;flex-wrap:wrap;gap:4px 10px}.hk{display:inline-flex;align-items:center;gap:3px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;font-variant-numeric:tabular-nums}
+.group{background:var(--panel);border-radius:16px;border:2px solid transparent;overflow:hidden}
+.group>button{width:100%;text-align:left;border:0;background:transparent;color:var(--text);font:inherit;padding:16px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:16px;cursor:pointer}
+.gicon{flex:none;width:52px;height:52px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center}
+.gmain{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.gmain .k{font-size:12px;font-weight:700}.gmain .t{font-size:17px;font-weight:700}.gmain .n{font-size:13px;color:var(--soft)}
+.gside{flex:0 1 240px;min-width:180px;display:flex;flex-direction:column;gap:6px}
+.count{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:28px;font-weight:700}
+.prog{height:8px;border-radius:4px;background:var(--line)}.prog i{display:block;height:8px;border-radius:4px}
+.detail{border-top:1px solid var(--line);padding:18px 18px 22px;display:flex;flex-direction:column;gap:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.flag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid var(--high,#f0a04b);color:var(--high,#f0a04b);font-size:12px;font-weight:600;white-space:nowrap}
+.applink{border:1px solid #2f3b47;color:var(--link);cursor:pointer;font:inherit;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px}.applink:hover{border-color:var(--link)}
+/* the 台帳 group a card's places are in ("AWS stg: Lambda"), in front of their chips */
+.chipgrp{font-size:12px;color:var(--muted);align-self:center;margin-left:4px}
+.chip{padding:4px 10px;border-radius:999px;background:var(--panel2);font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px}
+.cols{display:flex;flex-wrap:wrap;gap:20px}.cols>div{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:8px}
+h3{margin:0;font-size:13px;color:var(--muted)}
+pre{margin:0;padding:12px 14px;border-radius:10px;background:#0b1015;color:var(--soft);font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-x:auto}
+ol.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;counter-reset:s}
+ol.steps li{display:flex;gap:12px;counter-increment:s}
+ol.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:#22303c;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.cmd{display:flex;gap:8px;margin-top:6px}
+.cmd{align-items:flex-start}
+.cmd code{flex:1;min-width:0;padding:9px 12px;border-radius:8px;background:#0b1015;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:1.6;color:var(--code);white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow-y:auto}
+.cmd button{min-width:44px;min-height:38px;border:0;border-radius:8px;background:#22303c;color:var(--text);cursor:pointer;font:inherit;font-size:12px}
+.verify{padding:12px 14px;border-radius:12px;background:#13261b;color:#d7f5e3;font-size:14px;line-height:1.7;white-space:pre-line}
+.clear{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
+.clear .ok{width:88px;height:88px;border-radius:50%;background:var(--okcell);display:inline-flex;align-items:center;justify-content:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+.chart{background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;border:1px solid transparent}
+.chart.up{border-color:#5a4520}
+.note{padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.6}
+.pkg-note{margin:0;background:var(--panel);color:var(--muted)}
+.seg{display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:10px}
+.seg button{min-height:36px;min-width:56px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:#22303c;color:var(--text)}
+.filter{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.filter input{flex:1 1 280px;min-width:0;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #2f3b47;background:var(--panel);color:var(--text);font:inherit;font-size:15px}
+.help{padding:12px 16px;font-size:13px;line-height:1.7}.help p{margin:6px 0;color:var(--muted)}.help code{cursor:pointer;color:var(--code);font-family:"JetBrains Mono",ui-monospace,monospace;background:#131a20;padding:1px 6px;border-radius:6px}
+.filter input:focus{outline:2px solid var(--link);outline-offset:1px}
+.filter button,.linkbtn{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#22303c;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.linkbtn{min-height:32px;background:transparent;color:var(--link);padding:0 6px}
+.okline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.inv{width:100%;min-width:760px;border-collapse:collapse;font-size:13px}
+.inv th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:8px 6px}
+.inv td{padding:9px 6px;border-top:1px solid var(--line);vertical-align:top}
+.inv tr.grp td{background:#161e26;border-top:1px solid #2f3b47}.inv .caret{display:inline-block;width:14px;color:var(--muted)}
+.inv .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inv tr.row{cursor:pointer}.inv tr.row:hover td{background:#18212a}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:13px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.err{padding:14px 16px;border-radius:12px;background:#3d1418;color:#ffc2c2}
+.foot{font-size:12px;color:var(--muted)}
+@media (max-width:640px){.grid{grid-template-columns:1fr}.hot{grid-template-columns:repeat(2,minmax(0,1fr))}.hot>.hname,.hhead>span:first-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/" title="最初の画面へ（絞り込みを外す）">kiz</a>
+    <nav class="tabs" role="tablist" aria-label="表示の切り替え">
+      <button role="tab" id="tab-act" aria-selected="true">対応 <span class="badge" id="badge-act"></span></button>
+      <button role="tab" id="tab-trend" aria-selected="false">傾向 <span class="badge" id="badge-trend"></span></button>
+      <button role="tab" id="tab-eol" aria-selected="false">期限 <span class="badge" id="badge-eol"></span></button>
+      <button role="tab" id="tab-inv" aria-selected="false">台帳 <span class="badge" id="badge-inv"></span></button>
+    </nav>
+    <label class="sr-only" for="lang">Language / 言語</label>
+    <select id="lang" class="lang" title="Language / 言語">
+      <option value="">kiz server（既定 / default）</option>
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+    </select>
+  </header>
+  <div class="filter" role="search">
+    <label for="q" style="position:absolute;left:-9999px">名前・グループで絞り込み</label>
+    <input id="q" type="search" list="names" placeholder="名前・OS・アプリ・パッケージ・版で絞り込み（例：app01　AWS prod　ubuntu　nginx　node>=22　rails<8　cvss>=9　外部公開）" autocomplete="off">
+    <datalist id="names"></datalist>
+    <button id="q-clear" type="button" hidden>すべて表示</button>
+    <button id="q-help" type="button" aria-expanded="false" aria-controls="help">? 書き方</button>
+  </div>
+  <p id="pkg-note" class="note pkg-note" role="status" hidden></p>
+  <section id="help" class="panel help" hidden>
+    <p>スペースで区切ると、すべてに当てはまるものだけになります（例：<code>AWS prod node&gt;=20</code>）。押すと検索欄に入ります。</p>
+    <table class="inv">
+      <thead><tr><th>例</th><th>意味</th></tr></thead>
+      <tbody>
+        <tr><td><code>app01</code> <code>AWS prod</code> <code>Lambda</code></td><td>名前、グループ</td></tr>
+        <tr><td><code>123456789012</code></td><td>AWS アカウント ID</td></tr>
+        <tr><td><code>ubuntu</code> <code>mysql</code> <code>myapp</code></td><td>OS、ランタイム、エンジン、アプリ</td></tr>
+        <tr><td><code>nginx</code> <code>nginx&gt;=1.24</code></td><td>OS のパッケージ（apt・dnf などで入れたもの）。脆弱性がなくても、入っているサーバが出ます。名前は全部（<code>libc6</code> は <code>libc</code> では出ません）</td></tr>
+        <tr><td><code>外部公開</code> <code>暗号化なし</code> <code>再起動待ち</code></td><td>台帳の印</td></tr>
+        <tr><td><code>node&gt;=22</code></td><td>22 以上（22.x を含む）</td></tr>
+        <tr><td><code>node&gt;22</code></td><td>23 以上（22.x は含まない）</td></tr>
+        <tr><td><code>ruby&lt;3.3</code> <code>ubuntu&lt;=22.04</code></td><td>より古い／以下</td></tr>
+        <tr><td><code>rails@7.2</code>（<code>rails=7.2</code>）</td><td>その版（7.2.x すべて）</td></tr>
+        <tr><td><code>ruby~&gt;3.2</code></td><td>Gemfile と同じ：3.2 以上 4 未満（<code>~&gt;3.2.1</code> は 3.2.1 以上 3.3 未満）</td></tr>
+        <tr><td><code>node^22</code></td><td>npm と同じ：22 以上 23 未満</td></tr>
+        <tr><td><code>cvss&gt;=9</code> <code>cvss&lt;7</code></td><td>脆弱性の CVSS（いちばん高いスコア）。数として比べる（9.8 は <code>cvss&gt;9</code> に入る）</td></tr>
+      </tbody>
+    </table>
+    <p>版で絞ると、そのもの自体の問題（期限、脆弱性）と、その上で動くパッケージの脆弱性だけが出ます。たとえば <code>node&lt;=22</code> なら、Node.js 22 以下の期限と、Node.js 22 以下のアプリにある npm パッケージの脆弱性です（同じアプリの Ruby や Rails の問題は出ません）。<code>node</code> と <code>nodejs</code>、<code>postgres</code> と <code>postgresql</code> は同じものとして扱います。版が分かるのは OS、Lambda のランタイム、RDS のエンジン、.ruby-version・.nvmrc・.node-version、Gemfile.lock の Rails、脆弱性が見つかったパッケージ、サーバの OS のパッケージです。OS のパッケージの版は、配布元の改訂を除いた版です（<code>1.24.0-2ubuntu7.5</code> は <code>1.24.0</code>）。配布元は古い版のまま修正を入れるので、版が古くても脆弱性があるとは限りません。</p>
+  </section>
+  <main id="view"></main>
+  <p class="foot" id="foot"></p>
+</div>
+<script src="/search.js"></script>
+<script>
+"use strict";
+const ICON = {
+  down: "M6 6l12 12M18 6L6 18",
+  disk: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6",
+  resource: "M4 19a8 8 0 1 1 16 0M12 19l4-6",
+  security: "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM12 8v5M12 16v.5",
+  vuln: "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM12 8v5M12 16v.5",
+  eol: "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9",
+  reboot: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
+  secret: "M14 10a4 4 0 1 1-1.2-2.8L21 15v3h-3v-2h-2v-2h-2.2",
+  config: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
+  other: "M12 7v6M12 16.5v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  check: "M5 12.5l4.5 4.5L19 7.5"
+};
+const COLOR = {critical: "var(--critical)", high: "var(--high)", warning: "var(--warning)", ok: "var(--ok)"};
+const LABEL = {critical: "Critical", high: "High", warning: "注意", ok: "問題なし"};
+const KIND = {down: "停止", disk: "ディスク", resource: "負荷", security: "侵入の疑い", vuln: "脆弱性", eol: "サポート期限", reboot: "再起動待ち", secret: "秘密の値", config: "設定の不備", other: "その他"};
+const ui = {tab: "act", picked: null, days: 30, state: null, trends: {}, showOk: false, expanded: {},
+  q: "", pkgs: null, pkgsAt: 0, pkgsOkAt: 0, pkgsLoading: false, pkgsFailed: false, invGroups: new Set(), invOk: new Set(), invOkGroups: false, invOpen: null, app: null};
+// The language: the viewer's own choice, kept in this browser (none: kiz server's, config/kiz.toml)
+ui.lang = (() => { try { return chooseLang(localStorage.getItem("kiz.lang")); } catch (_) { return ""; } })();
+function setLang(lang) {
+  ui.lang = chooseLang(lang);
+  try { if (ui.lang) localStorage.setItem("kiz.lang", ui.lang); else localStorage.removeItem("kiz.lang"); } catch (_) {}
+  ui.state = null;   // asked again at once in the new language
+  render();
+}
+const stateLoader = latestLoader(lang => load(stateUrl(lang)));   // an answer for an older language is not shown
+async function loadState() {
+  return stateLoader(() => ui.lang);   // <html lang> stays "ja" while most of the page is (TODO.md)
+}
+// The URL holds what is on screen (#tab=inv&q=node>=22&g=<group>&a=<asset>) so it can be shared.
+function readHash() { Object.assign(ui, parseHash(location.hash)); }
+function writeHash() {
+  const h = buildHash(ui);
+  // ui.push: this change is a step the browser's Back button should undo (tab, link, a new search)
+  const push = ui.push; ui.push = false;
+  if (location.hash.slice(1) === h) return;
+  history[push ? "pushState" : "replaceState"](null, "", h ? "#" + h : location.pathname + location.search);
+}
+readHash();
+const RANK = {critical: 3, high: 2, warning: 1, ok: 0};
+
+// ---- search: words and version conditions, all must match (AND) ----
+//   app01  AWS prod  Lambda  ubuntu  外部公開      words: name, group, OS, runtime, app, tag
+//   node>=22  ruby<3.3  rails@7.2  ruby~>3.2  node^22   versions (npm / Gemfile style)
+//   cvss>=9  cvss<7                                      the highest CVSS score of a vulnerability card
+//   nginx  nginx>=1.24                                   an OS package (apt, dnf), with or without a vulnerability
+// keyed by server names (from Zabbix and the scans): no prototype, so "constructor" or "__proto__" is a name
+let terms = [], cellOf = Object.create(null), rowOf = Object.create(null);
+const has = (s, t) => String(s || "").toLowerCase().includes(t);
+function infoText(i, withApps = true) {
+  return Object.entries(i || {}).filter(([k]) => withApps || (k !== "アプリ" && k !== "待ち受けポート"))
+    .map(([, v]) => Array.isArray(v) ? v.map(itemText).join(" ") : v).join(" ");
+}
+// one asset (map cell); withApps=false when judging a single place (app) on it
+function assetTerm(name, t, withApps = true) {
+  const c = cellOf[name];
+  if (t.text) return has(name, t.text) || has(rowOf[name], t.text) ||
+    (c && (has(infoText(c.info, withApps), t.text) || flags(c.info || {}).some(f => has(f, t.text)) ||
+           (withApps && ((c.sw || []).some(s => s[0] === t.text) || pkgHit(pkgsOf(ui.pkgs, c), t)))));
+  return !!c && ((c.sw || []).some(s => s[0] === t.name && verOk(s[1], t.op, t.ver)) ||
+                 (withApps && pkgHit(pkgsOf(ui.pkgs, c), t)));
+}
+// The OS packages: thousands per server, so not in /api/state; loaded when a search starts (render() again then)
+async function loadPkgs() {
+  ui.pkgsLoading = true;   // the render() that called this says "読み込んでいます", not an empty result
+  try {
+    const r = await load("/api/packages");
+    if (!r || r.error || !r.hosts || typeof r.hosts !== "object") throw new Error((r && r.error) || "no hosts");
+    ui.pkgs = r.hosts; ui.pkgsFailed = false; ui.pkgsOkAt = Date.now();
+  } catch (_) {
+    ui.pkgsFailed = true;   // said under the search box; an earlier copy is still searched, and says so
+  }
+  ui.pkgsAt = Date.now(); ui.pkgsLoading = false;   // after a failure too: tried again in a minute, not in a loop
+  render();
+}
+const assetHit = name => terms.every(t => assetTerm(name, t));
+// one place of a problem group: an app folder, a Lambda, a server's OS packages
+function placeHit(g, i) {
+  const p = g.places[i], where = g.wheres[i];
+  return terms.every(t => {
+    if (t.text) return has(where, t.text) || has(g.title, t.text) || p.sw.some(s => s[0] === t.text) || assetTerm(p.asset, t, false);
+    // the highest CVSS score of the vulnerabilities at this place
+    if (t.name === "cvss") return scoreOk(p.cvss, t.op, t.ver);
+    // the problem is about this software itself (Node.js 18 EoL, rails gem)
+    if (p.sw.some(s => s[0] === t.name)) return p.sw.some(s => s[0] === t.name && verOk(s[1], t.op, t.ver));
+    // a package that runs on it (npm package -> node, OS package -> ubuntu): the app's or server's version
+    if (ecoOf(g) !== t.name) return false;
+    const c = cellOf[p.asset];
+    return !!c && (c.sw || []).some(s => s[0] === t.name && (s[2] === "" || s[2] === p.scope) && verOk(s[1], t.op, t.ver));
+  });
+}
+function keepLines(text, all, hit) {
+  // Drop lines that are about another (non-matching) place; keep generic lines.
+  return text.split("\n").filter(l => !all.some(n => l.includes(n)) || hit.some(n => l.includes(n))).join("\n");
+}
+function filtered(st) {
+  if (!st || st.error) return st;
+  rowOf = Object.create(null); cellOf = Object.create(null);
+  for (const r of st.map) for (const h of r.hosts) { rowOf[h.name] = r.name; cellOf[h.name] = h; }
+  terms = parseQuery(ui.q || "");
+  if (!terms.length) return st;
+  if (pkgsStale(terms, ui.pkgsAt, Date.now(), ui.pkgsFailed) && !ui.pkgsLoading) loadPkgs();
+  const groups = [];
+  for (const g of st.groups) {
+    if (g.places && g.places.length) {
+      const idx = g.places.map((_, i) => i).filter(i => placeHit(g, i));
+      if (!idx.length) continue;
+      const n = idx.length, wheres = idx.map(i => g.wheres[i]);
+      const hosts = [...new Map(idx.map(i => [g.places[i].asset, {hostid: "f:" + g.places[i].asset, name: g.places[i].asset}])).values()];
+      const label = p => p.scope ? p.scope + " " : p.asset;
+      const all = g.places.map(label).concat(g.places.map(p => p.asset));
+      const hitNames = idx.map(i => label(g.places[i])).concat(g.places.some(p => p.scope) ? [] : hosts.map(h => h.name));
+      const cut = g.evidence.indexOf("対象:");
+      const head = cut >= 0 ? g.evidence.slice(0, cut + 1) : (n === 1 ? g.evidence : g.evidence.concat(["", "対象:"]));
+      groups.push({...g, hosts, count: n,
+        cause: n === g.count ? g.cause : String(g.cause || "").replace(/^\d+ (か所|台)/, `${n} $1`),
+        where: n === 1 ? wheres[0] : `${n} か所`,
+        wheres, places: idx.map(i => g.places[i]),
+        evidence: n === 1 && cut < 0 ? head : head.concat(wheres.slice(0, 30), n > 30 ? [`…ほか ${n - 30} か所`] : []),
+        steps: g.steps.map(x => { const cmd = keepLines(x.cmd || "", all, hitNames); return {...x, cmd, lines: cmd ? cmd.split("\n").length : 0}; })});
+      continue;
+    }
+    const hosts = g.hosts.filter(h => assetHit(h.name) || (terms.every(t => t.text) && terms.every(t => has(g.title, t.text) || assetTerm(h.name, t))));
+    if (!hosts.length) continue;
+    const all = g.hosts.map(h => h.name), hitNames = hosts.map(h => h.name);
+    const n = hosts.length;
+    groups.push({...g, hosts, count: n,
+      cause: n === g.count ? g.cause : String(g.cause || "").replace(/^\d+ (か所|台)/, `${n} $1`),
+      where: n === g.count ? g.where : `${n} か所`,
+      evidence: g.evidence.filter(l => !all.some(x => l.includes(x)) || hitNames.some(x => l.includes(x))),
+      steps: g.steps.map(x => { const cmd = keepLines(x.cmd || "", all, hitNames); return {...x, cmd, lines: cmd ? cmd.split("\n").length : 0}; })});
+  }
+  const map = keepAssets(st.map, assetHit, new Set(groups.flatMap(g => g.hosts.map(h => h.name))));
+  const levels = {critical: 0, high: 0, warning: 0, ok: 0};
+  for (const r of map) for (const h of r.hosts) levels[h.level]++;
+  const eolHit = i => terms.every(t => t.text
+    ? has(i.label, t.text) || has(i.where, t.text) || (i.sw && i.sw[0] === t.text) || assetTerm(i.asset, t, false)
+    : (i.sw && i.sw[0] === t.name ? verOk(i.sw[1], t.op, t.ver) : assetTerm(i.asset, t)));
+  return {...st, map, groups, levels, total: map.reduce((a, r) => a + r.hosts.length, 0),
+    eol: (st.eol || []).filter(eolHit)};
+}
+// 傾向: a chart is about one asset (or an AWS account) and one metric
+const chartHit = c => !terms.length || terms.every(t => (t.text && has(c.metric, t.text)) || assetTerm(c.host, t));
+// From a 対応 card or the 台帳 to an app's own page (台帳 tab, #app=<folder>).
+function appDirsOf(asset) {
+  const apps = ((cellOf[asset] || {}).info || {})["アプリ"];
+  return Array.isArray(apps) ? apps.map(a => a && a.dir).filter(Boolean) : [];
+}
+function appNameOf(asset, dir) {   // with its repository in front ("mono/front")
+  const apps = ((cellOf[asset] || {}).info || {})["アプリ"];
+  const a = Array.isArray(apps) && apps.find(x => x && x.dir === dir);
+  return a && typeof a.name === "string" ? a.name : "";
+}
+// From a 対応 card to a server's, a function's ... own row in the 台帳 (opened, its group unfolded)
+async function goAsset(asset) {
+  ui.push = true;
+  ui.tab = "inv";
+  ui.invGroups = new Set([rowOf[asset]].filter(Boolean));
+  ui.invOpen = asset;
+  ui.app = null;
+  await render();   // the row exists once the 台帳 is drawn (render may wait for the data)
+  // its row, below the group's cost charts for an AWS account
+  const row = document.querySelector(`tr[data-asset="${CSS.escape(asset)}"]`);
+  if (row) row.scrollIntoView({block: "start"}); else window.scrollTo(0, 0);
+}
+function goApp(asset, dir) {
+  ui.push = true;
+  ui.tab = "inv";
+  ui.invGroups = new Set([rowOf[asset]].filter(Boolean));
+  ui.invOpen = asset;
+  ui.app = dir;
+  render();
+  window.scrollTo(0, 0);
+}
+function leaveApp() { ui.push = true; ui.app = null; render(); }
+
+function setFilter(q, typing = false, also = {}) {   // also: what a link sets with it (by, card)
+  // a click (link, map label, app) is one history step; typing adds one step per search, not per key
+  if (!typing) { ui.push = true; ui.typing = false; }
+  else if (!ui.typing) { ui.push = true; ui.typing = true; }
+  ui.q = q.trim(); ui.picked = null; ui.app = null; ui.by = null; ui.card = null;
+  Object.assign(ui, also);
+  if (!typing) document.getElementById("q").value = ui.q;   // while typing, keep the user's spaces
+  document.getElementById("q-clear").hidden = !ui.q;
+  render();
+}
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const NS = "http://www.w3.org/2000/svg";
+function svg(path, size, stroke, width) {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("fill", "none"); s.setAttribute("stroke", stroke); s.setAttribute("stroke-width", width || 2.6);
+  s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(NS, "path"); p.setAttribute("d", path); s.append(p); return s;
+}
+function ago(min) { return min < 1 ? "たった今から" : min < 60 ? `${min} 分前から` : min < 1440 ? `${Math.round(min / 60)} 時間前から` : `${Math.round(min / 1440)} 日前から`; }
+function sideNote(g) {
+  if (g.days !== null && g.days !== undefined) return g.days < 0 ? `${-g.days} 日超過` : `あと ${g.days} 日`;
+  if (g.collected) return `検査 ${g.collected.slice(5, 16).replace("T", " ")}`;
+  return ago(g.ageMinutes);
+}
+function copyBtn(text) {
+  return el("button", {"aria-label": "コマンドをコピー", onclick: (ev) => { navigator.clipboard && navigator.clipboard.writeText(text); ev.currentTarget.textContent = "済"; }}, "コピー");
+}
+
+async function load(url) {
+  const r = await fetch(url, {cache: "no-store"});
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  // the dashboard was updated while this tab was open: load the new page (filter stays in the URL)
+  const b = r.headers.get("X-Kiz-Build");
+  if (b && ui.build && b !== ui.build) location.reload();
+  if (b) ui.build = ui.build || b;
+  return r.json();
+}
+
+function groupCard(g, total) {
+  const picked = ui.picked;
+    const open = g.id === picked;
+    const c = COLOR[g.level];
+    return el("section", {class: "group", style: open ? `border-color:${c}` : ""},
+      el("button", {"aria-expanded": open ? "true" : "false", onclick: () => { ui.picked = open ? null : g.id; ui.card = open ? null : g.key; render(); }},
+        el("span", {class: "gicon", style: `background:${c}`}, svg(ICON[g.kind] || ICON.other, 28, "#0f1419")),
+        el("span", {class: "gmain"},
+          el("span", {class: "k", style: `color:${c}`}, `${g.levelLabel} ・ ${g.kindLabel}`
+            + (cvssOf(g) !== null ? ` ・ CVSS ${cvssOf(g).toFixed(1)}` : "") + (g.acknowledged ? " ・ 確認済み" : "")),
+          el("span", {class: "t"}, g.title),
+          el("span", {class: "n"}, `次の一手：${g.next}`)),
+        el("span", {class: "gside"},
+          el("span", {style: "display:flex;justify-content:space-between;align-items:baseline"},
+            el("span", {class: "count"}, g.count, el("span", {style: "font-size:13px;color:var(--muted)"}, " か所")),
+            el("span", {style: "font-size:12px;color:var(--muted)"}, sideNote(g))),
+          el("span", {class: "prog"}, el("i", {style: `width:${Math.min(100, Math.max(2, g.count / total * 100)).toFixed(1)}%;background:${c}`})))),
+      open ? el("div", {class: "detail"},
+        // the places, under their 台帳 group (which AWS account, which servers); each opens its 台帳 entry
+        el("div", {class: "chips"}, hostsByGroup(g.hosts.slice(0, 30), rowOf).flatMap(([grp, names]) => [
+            grp ? el("span", {class: "chipgrp"}, grp) : null,
+            ...names.map(n => el("button", {class: "chip applink", type: "button", title: `台帳で ${n} を開く`,
+              onclick: (e) => { e.stopPropagation(); goAsset(n); }}, n))]),
+          g.hosts.length > 30 ? el("span", {class: "chip"}, `ほか ${g.hosts.length - 30} か所`) : null,
+          // the apps this card is about: jump to each one in the 台帳
+          appsOf(g, appDirsOf, appNameOf).slice(0, 30).map(a => el("button", {class: "chip applink", type: "button",
+            title: `台帳で ${a.name} を開く（${a.dir}）`, onclick: (e) => { e.stopPropagation(); goApp(a.asset, a.dir); }},
+            `アプリ ${a.name} →`)),
+          containersOf(g).slice(0, 30).map(n => el("span", {class: "chip"}, `コンテナ ${n}`))),
+        el("div", {class: "cols"},
+          el("div", {},
+            el("h3", {}, "原因と根拠"),
+            g.cause ? el("p", {style: "margin:0;font-size:14px;line-height:1.7;white-space:pre-line"}, g.cause) : null,
+            el("pre", {}, g.evidence.join("\n"))),
+          el("div", {},
+            el("h3", {}, "やること"),
+            el("p", {style: "margin:0;font-size:12px;color:var(--muted)"}, g.count > 1 && g.wheres
+              ? `対象 ${g.count} か所。コマンドは全件分です（1 行 1 か所、そのまま貼り付けて実行できます）。` : `場所：${g.where}`),
+            el("ol", {class: "steps"}, g.steps.map(s => el("li", {}, el("div", {style: "flex:1;min-width:0"},
+              el("div", {style: "font-size:14px;line-height:1.6"}, s.text),
+              s.cmd ? el("div", {class: "cmd"}, el("code", {}, s.cmd), copyBtn(s.cmd)) : null,
+              s.source ? el("div", {style: "font-size:12px;color:var(--muted);margin-top:4px"}, "出典：", s.source.url
+                ? el("a", {href: s.source.url, target: "_blank", rel: "noopener noreferrer", style: "color:var(--link)"}, s.source.name)
+                : s.source.name) : null,
+              s.lines > 1 ? el("div", {style: "font-size:12px;color:var(--muted);margin-top:4px"}, `${s.lines} 行`) : null)))))),
+        el("div", {class: "verify"}, el("strong", {}, "直ったことの確かめ方　"), g.verify)) : null);
+}
+
+function infoValue(v) { return Array.isArray(v) ? (v.length ? v.map(itemText).join("、") : "") : String(v ?? ""); }
+// 待ち受けポート: one row per port (grouping in search.js groupPorts)
+function portRows(list) {
+  // baseline: the scope (Japanese) and the numbers (monospace) are in different fonts; 13em: "開発用 web / ruby"
+  return groupPorts(list).map(r => el("div", {style: "display:grid;grid-template-columns:4.5em 13em 6.5em 1fr;gap:8px;align-items:baseline"},
+    el("span", {style: "text-align:right;font-variant-numeric:tabular-nums"}, r.port),
+    el("span", {}, r.name),
+    el("span", {style: `color:${r.scope === "全体" ? "var(--high)" : "var(--muted)"}`}, r.scope),
+    el("span", {style: "color:var(--muted)"}, r.addrs.join(", "))));
+}
+// Apps of a server: one line each (name, vulnerability count, repository, secret scan); the name opens details.
+const GITHUB_MARK = "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z";
+const LINK_ICON = "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1";
+const KEY_ICON = "M14 10a4 4 0 1 1-1.2-2.8L21 15v3h-3v-2h-2v-2h-2.2";
+function filledIcon(path, size, fill) {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("viewBox", "0 0 16 16");
+  s.setAttribute("fill", fill); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(NS, "path"); p.setAttribute("d", path); s.append(p); return s;
+}
+// 対応 of one app folder, by kind (from the unfiltered state: places carry the app folder as "scope")
+function appIssues(dir) {
+  const out = {vuln: 0, eol: 0, secret: 0, all: 0};
+  for (const g of (ui.state && ui.state.groups) || []) {
+    if (!(g.places || []).some(p => p.scope === dir)) continue;
+    out.all++; if (g.kind in out) out[g.kind]++;
+  }
+  return out;
+}
+const APP_COLS = "grid-template-columns:minmax(10em,22em) 5.5em 24px 5em;align-items:center;gap:10px;white-space:nowrap;padding:2px 6px;border-radius:4px";
+function appRows(list, asset) {
+  const btn = "min-height:0;padding:0 2px;font:inherit";
+  // sort: 脆弱性 (most first) by default; click a heading to change, again to reverse
+  const sk = ui.appSort || {key: "vuln", dir: -1};
+  const val = a => !a || typeof a !== "object" ? 0
+    : sk.key === "name" ? a.name : sk.key === "leak" ? (a.secrets ?? -1) : appIssues(a.dir || a.name).vuln;
+  const sorted = [...list].sort((x, y) => {
+    const a = val(x), b = val(y);
+    const c = typeof a === "string" ? a.localeCompare(b) : a - b;
+    return c * sk.dir || String(x.name).localeCompare(String(y.name));
+  });
+  const head = (key, label, right, first) => el("button", {class: "linkbtn",
+      style: `${btn};font-size:12px;color:var(--muted);text-align:${right ? "right" : "left"}`,
+      "aria-sort": sk.key === key ? (sk.dir < 0 ? "descending" : "ascending") : "none",
+      onclick: (e) => { e.stopPropagation(); ui.appSort = {key, dir: sk.key === key ? -sk.dir : first}; render(); }},
+    label, sk.key === key ? (sk.dir < 0 ? " ▼" : " ▲") : "");
+  const header = el("div", {style: `display:grid;${APP_COLS};margin-bottom:2px`},
+    head("name", "名前", false, 1), head("vuln", "脆弱性", true, -1), el("span", {}), head("leak", "リーク", false, -1));
+  return [header, ...sorted.map((a, i) => {
+    if (!a || typeof a !== "object") return el("div", {}, String(a));
+    const dir = a.dir || a.name, n = appIssues(dir);
+    const leak = appLeak(a, asset);
+    // every other row striped, so the eye stays on one app across its columns
+    return el("div", {style: `display:grid;${APP_COLS}${i % 2 ? "" : ";background:var(--stripe)"}`, "data-app": dir},
+      // a long name wraps after a / instead of running into the 脆弱性 column
+      el("button", {class: "linkbtn", style: `${btn};text-align:left;font-weight:700;color:var(--text);white-space:normal;min-width:0`,
+          title: `${a.name} のページを開く`, onclick: (e) => { e.stopPropagation(); goApp(asset, dir); }},
+        pathParts(a.name).map((p, i, all) => el("span", {style: "white-space:nowrap"}, p, i === all.length - 1 ? "\u00a0→" : ""))),
+      n.vuln ? el("button", {class: "linkbtn", style: `${btn};text-align:right;color:${COLOR.high}`, title: `${a.name} の脆弱性を見る`,
+          onclick: (e) => { e.stopPropagation(); goApp(asset, dir); }}, `脆弱性 ${n.vuln}`) : el("span", {style: "text-align:right;color:#7ee2a8"}, "脆弱性 0"),
+      repoLink(a),
+      a.secrets ? el("button", {class: "linkbtn", style: `${btn};display:inline-flex;align-items:center;gap:3px;color:${leak.c}`,
+          title: leak.t, "aria-label": leak.t, onclick: (e) => { e.stopPropagation(); goApp(asset, dir); }}, svg(KEY_ICON, 15, leak.c, 2), `${a.secrets}`)
+        : el("span", {title: leak.t, "aria-label": leak.t, style: "display:inline-flex"}, svg(KEY_ICON, 15, leak.c, 2)));
+  })];
+}
+const LEAK_COLOR = {muted: "var(--muted)", ok: "#7ee2a8", high: "var(--high)"};
+function appLeak(a, asset) {
+  const leak = leakOf(a.secrets, scanNameOf(cellOf[asset], asset), a.dir);
+  return {...leak, c: LEAK_COLOR[leak.tone]};
+}
+function repoLink(a) {
+  return a.url ? el("a", {href: a.url, target: "_blank", rel: "noopener noreferrer", title: a.url, "aria-label": `${a.name} のリポジトリ`,
+      onclick: (e) => e.stopPropagation(), style: "display:inline-flex"},
+      /github\.com/.test(a.url) ? filledIcon(GITHUB_MARK, 16, "var(--soft)") : svg(LINK_ICON, 16, "var(--soft)", 2))
+    : el("span", {});
+}
+// An app's own page: what it is, then its 対応 cards right away (no scrolling past the other apps).
+function renderApp(st, asset, dir) {
+  const back = el("button", {class: "linkbtn", style: "align-self:flex-start", onclick: leaveApp}, "← 台帳に戻る");
+  const apps = (((cellOf[asset] || {}).info || {})["アプリ"]) || [];
+  const a = Array.isArray(apps) && apps.find(x => x && typeof x === "object" && (x.dir || x.name) === dir);
+  if (!a) return [back, el("p", {style: "margin:0;color:var(--muted)"}, `アプリ ${dir} は、最後の検査に含まれていません。`)];
+  const n = appIssues(dir), leak = appLeak(a, asset);
+  const kv = (k, v) => v ? [el("dt", {}, k), el("dd", {}, v)] : [];
+  // "Ruby 3.2.0  2026-03-31（220 日超過）" — the date in the level colour; no date when endoflife.date has none
+  const withEol = xs => (xs || []).length ? el("div", {style: "display:flex;flex-direction:column;gap:2px"}, xs.map(([k, v, end, days, level]) =>
+    el("div", {}, `${k} ${v}`, end ? el("span", {style: `margin-left:10px;font-size:12px;color:${level && level !== "ok" ? COLOR[level] : "var(--muted)"}`},
+      `サポート期限 ${end}（${days < 0 ? `${-days} 日超過` : `あと ${days} 日`}）`) : null))) : "";
+  // the cards of this app only, as the search "<folder>/" would show them; the server's own cards
+  // (disk, load: no places) also match the folder through the server's app list, so they are left out
+  const q = ui.q;
+  ui.q = `${dir}/`;
+  const found = filtered(st);
+  ui.q = q;
+  filtered(st);   // cellOf / rowOf back to the full view
+  const mine = {...found, groups: found.groups.filter(g => (g.places || []).length)};
+  return [back,
+    el("section", {class: "panel", "aria-label": `${a.name} の情報`},
+      el("div", {style: "display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px"},
+        el("h2", {style: "margin:0;font-size:19px"}, a.name), repoLink(a),
+        el("span", {style: "color:var(--muted);font-size:13px"}, asset)),
+      el("dl", {class: "kv", style: "margin:0;font-family:inherit;font-size:13px"},
+        kv("場所", dir), kv("ブランチ", a.branch),
+        kv("言語", withEol(a.langs)), kv("フレームワーク・ミドルウェア", withEol(a.stack)),
+        kv("ロックファイル", (a.lockfiles || []).join("、")),
+        kv("Docker", a.docker ? el("span", {}, a.docker.files.join("、"),
+          a.docker.images.length ? el("span", {style: "margin-left:10px;color:var(--muted)"}, `FROM ${a.docker.images.join("、")}`) : null) : ""),
+        kv("リポジトリ", a.url ? el("a", {href: a.url, target: "_blank", rel: "noopener noreferrer", style: "color:var(--link)"}, a.url) : ""),
+        // never looked at: on kiz server, the command to copy; on another server, that the kiz agent will look
+        kv("秘密の値", leak.cmd ? ["未検査。検査するコマンド：", el("code", {class: "mono", style: "user-select:all"}, leak.cmd)]
+          : leak.t.replace(/^秘密の値：/, "")),
+        kv("対応", n.all ? `脆弱性 ${n.vuln}・期限 ${n.eol}・秘密の値 ${n.secret}` : "なし"))),
+    ...(mine.groups.length ? mine.groups.map(g => groupCard(g, mine.total))
+      : [el("section", {class: "clear"}, el("span", {class: "ok"}, svg(ICON.check, 36, "#7ee2a8", 2.4)),
+          el("p", {style: "margin:0"}, `${a.name} に対応が必要なことはありません`))])];
+}
+// 監視: what kiz server receives from this server (Wazuh, Zabbix, kiz agent), and the command for what is missing
+function monitorBlock(h) {
+  const mon = (h.info || {})["監視"];
+  const m = monitorRows(mon, scanNameOf(h, h.name), (h.info || {})["検査"]);
+  if (!m) return [];
+  // what each tool found: kiz's 対応 narrowed to it (Wazuh: this server's OS settings; its intrusion alerts are
+  // one card for every server, TODO.md), and the tool's own page of this server, through the tunnel only
+  const tool = toolLinks(location, (ui.state || {}).links, h.zabbixId, (mon || {}).wazuhId);
+  const goAct = by => el("button", {class: "linkbtn", onclick: e => { e.stopPropagation(); ui.tab = "act"; setFilter(h.name, false, {by}); }},
+    `${BY_LABEL[by]} →`);
+  const ext = (url, label) => url ? el("a", {href: url, target: "_blank", rel: "noopener noreferrer", style: "color:var(--muted)",
+    title: "ログインが要ります（README の「ブラウザで開きます」）"}, label) : null;
+  const links = [el("span", {style: "display:flex;gap:10px;flex-wrap:wrap"}, goAct("wazuh"), ext(tool.wazuh, "Wazuh の画面 ↗")),
+    el("span", {style: "display:flex;gap:10px;flex-wrap:wrap"}, goAct("zabbix"), ext(tool.zabbix, "Zabbix の画面 ↗")), el("span", {})];
+  const mark = ok => ok === true ? ["✓", "#7ee2a8"] : ok === false ? ["✕", COLOR.high] : ["…", "var(--muted)"];
+  // one grid for the three rows: the labels, the 最終更新日 and what is wrong each line up in a column
+  return [el("dt", {}, "監視"), el("dd", {},
+    el("div", {style: "display:grid;grid-template-columns:1em minmax(0,max-content) minmax(0,max-content) minmax(0,1fr) minmax(0,max-content);gap:2px 10px;align-items:baseline"},
+      m.rows.flatMap((r, i) => [
+        el("span", {style: `color:${mark(r.ok)[1]};font-weight:700`, "aria-hidden": "true"}, mark(r.ok)[0]),
+        el("span", {}, r.label),
+        el("span", {style: "color:var(--muted);font-variant-numeric:tabular-nums"}, r.at),
+        el("span", {style: `color:${r.ok === false ? COLOR.high : "var(--muted)"}`}, r.text,
+          r.said ? el("span", {class: "sr-only"}, r.said) : null), links[i] || el("span", {})])),
+    m.cmd ? el("div", {style: "margin-top:6px"}, "足りないものを足す手順を出すコマンド：",
+      el("div", {class: "cmd"}, el("code", {}, m.cmd), copyBtn(m.cmd))) : null)];
+}
+// The ledger's server: its 対応 first (it was a small link under the graphs, easy to miss): the 3 most serious,
+// each opening its card, and a button for all of them in the server's color
+const TOP_N = 3;
+function topProblems(h) {
+  const mine = assetGroups((ui.state || {}).groups, h.name);
+  if (!mine.list.length) return null;
+  const order = ["critical", "high", "warning"];
+  const goAct = card => e => { e.stopPropagation(); ui.tab = "act"; setFilter(h.name, false, card ? {card} : {}); };
+  return el("div", {style: `border:1px solid ${COLOR[mine.list[0].level]};border-radius:8px;padding:10px 12px;margin-bottom:12px`},
+    el("div", {style: "font-weight:700;margin-bottom:6px"}, `対応 ${mine.list.length} 件`,
+      el("span", {style: "font-weight:500;color:var(--muted)"},
+        `（${order.filter(k => mine.levels[k]).map(k => `${LABEL[k]} ${mine.levels[k]}`).join("・")}）`)),
+    mine.list.slice(0, TOP_N).map(g => el("button", {class: "linkbtn", onclick: goAct(g.key),
+        style: "display:flex;gap:8px;align-items:center;text-align:left;width:100%;padding:3px 0"},
+      el("span", {class: "cell", style: `display:inline-flex;flex:none;width:20px;height:20px;background:${COLOR[g.level]}`},
+        svg(ICON[g.kind] || ICON.other, 12, "#0f1419", 3)),
+      el("span", {style: `flex:none;font-size:12px;font-weight:700;color:${COLOR[g.level]}`}, LABEL[g.level]),
+      el("span", {}, g.title))),
+    el("button", {onclick: goAct(null), style: `margin-top:8px;padding:6px 12px;border:0;border-radius:6px;font-weight:700;cursor:pointer;background:${COLOR[mine.list[0].level]};color:#0f1419`},
+      `${mine.list.length} 件をすべて見る →`));
+}
+function infoCard(h, group) {
+  const rows = Object.entries(h.info || {}).filter(([k, v]) => k !== "監視" && infoValue(v) !== "");
+  const long = new Set(["待ち受けポート", "アプリ", "セキュリティグループ", "コンテナ", "検査していないイメージ"]);
+  const monitor = monitorBlock(h);   // shown also when it is all kiz knows of the server
+  return el("section", {class: "panel", "aria-label": `${h.name} の情報`},
+    el("div", {style: "display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:10px"},
+      el("h2", {style: "margin:0;font-size:17px"}, h.name), el("span", {style: "color:var(--muted);font-size:13px"}, group || ""),
+      el("span", {style: `font-size:12px;font-weight:700;color:${h.level === "ok" ? "#7ee2a8" : COLOR[h.level]}`}, LABEL[h.level])),
+    ui.tab === "inv" ? topProblems(h) : null,
+    rows.length || monitor.length ? el("dl", {class: "kv", style: "margin:0"}, monitor, rows.flatMap(([k, v]) => [el("dt", {}, k),
+      el("dd", {style: long.has(k) && k !== "アプリ" ? "font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px" : ""},
+        k === "待ち受けポート" && Array.isArray(v) ? portRows(v)
+          : k === "アプリ" && Array.isArray(v) ? appRows(v, h.name)
+          : Array.isArray(v) && long.has(k) ? v.map(x => el("div", {}, itemText(x))) : infoValue(v))]))
+      : el("p", {style: "margin:0;color:var(--muted)"}, "詳しい情報はまだありません（./kiz scan で集まります）。"));
+}
+
+// Settings worth a second look, shown as tags next to the name (search.js).
+const flags = hostFlags;
+
+// CPU / memory / disk (and AWS cost) charts of one asset, from the 傾向 data; loaded on first use
+function trendBlock(name) {
+  const tr = ui.trends[ui.days];
+  if (!tr) {
+    if (!ui.trendLoading) {
+      ui.trendLoading = true;
+      load(`/api/trends?days=${ui.days}`).then(t => { ui.trends[ui.days] = t; }).catch(() => {})
+        .finally(() => { ui.trendLoading = false; render(); });
+    }
+    return el("p", {class: "foot", style: "margin:10px 0 0"}, "傾向を読み込み中…");
+  }
+  const charts = (tr.charts || []).filter(c => c.host === name);
+  if (!charts.length) return null;
+  return el("div", {style: "margin-top:12px"},
+    el("div", {style: "display:flex;gap:12px;align-items:baseline;margin-bottom:8px"},
+      el("b", {style: "font-size:13px"}, `傾向（${ui.days} 日）`),
+      el("button", {class: "linkbtn", onclick: (e) => { e.stopPropagation(); ui.tab = "trend"; setFilter(name); }}, "傾向タブで見る →")),
+    el("div", {class: "grid"}, charts.map(chart)));
+}
+
+function renderInv(st) {
+  // grouped by map group; groups with the most 対応 first, folded until opened (ui.invGroups)
+  const nOf = {};
+  for (const g of st.groups) for (const h of g.hosts) nOf[h.name] = (nOf[h.name] || 0) + 1;
+  const groups = st.map.map(r => {
+    const hosts = r.hosts.map(h => ({...h, group: r.name, n: nOf[h.name] || 0}))
+      .sort((a, b) => b.n - a.n || RANK[b.level] - RANK[a.level] || a.name.localeCompare(b.name));
+    const bad = hosts.filter(h => h.n);
+    const account = (hosts.find(h => h.info && h.info["アカウント ID"]) || {info: {}}).info["アカウント ID"] ||
+      [...new Set(hosts.map(h => (h.info || {})["ホスト名"]).filter(n => n && !hosts.some(x => x.name === n)))].slice(0, 3).join(", ");
+    return {name: r.name, hosts, bad, ok: hosts.length - bad.length, account, n: bad.reduce((a, h) => a + h.n, 0),
+      level: bad.reduce((w, h) => RANK[h.level] > RANK[w] ? h.level : w, "ok")};
+  }).sort((a, b) => b.n - a.n || RANK[b.level] - RANK[a.level] || a.name.localeCompare(b.name));
+  const badGroups = groups.filter(g => g.bad.length), okGroups = groups.filter(g => !g.bad.length);
+  const single = groups.length === 1;
+  const pick = i => i["OS"] || i["ランタイム"] || i["エンジン"] || i["OS・AMI"] || "";
+  const limit = i => i["OS の期限"] || i["ランタイムの期限"] || "";
+  const sq = (level, kind) => el("span", {class: "cell", style: `display:inline-flex;width:22px;height:22px;background:${level === "ok" ? "var(--okcell)" : COLOR[level]}`},
+    level === "ok" ? null : svg(ICON[kind] || ICON.other, 13, "#0f1419", 3));
+  const assetRows = (body, list) => {
+    for (const h of list) {
+      const i = h.info || {}, open = ui.invOpen === h.name;
+      const ports = Array.isArray(i["待ち受けポート"]) ? i["待ち受けポート"].length : 0;
+      body.push(el("tr", {class: "row", "data-asset": h.name, onclick: () => { ui.invOpen = open ? null : h.name; render(); }},
+        el("td", {style: "padding-left:20px;white-space:nowrap"}, sq(h.level, h.kind)), el("td", {}),
+        el("td", {style: "font-weight:600"}, h.name, flags(i).map(t => el("span", {class: "flag"}, t))),
+        el("td", {}, pick(i)), el("td", {}, limit(i)), el("td", {class: "mono"}, infoValue(i["IP"])),
+        el("td", {class: "num"}, ports ? `${ports}` : ""), el("td", {class: "num", style: "font-weight:700"}, h.n ? `${h.n}` : "")));
+      if (open) body.push(el("tr", {}, el("td", {colspan: "8", style: "background:#131a20;padding:14px"},
+        infoCard(h, h.group), trendBlock(h.name))));
+    }
+  };
+  const body = [];
+  const shown = ui.invOkGroups ? groups : badGroups;
+  const anyOpen = shown.some(g => single || ui.invGroups.has(g.name));
+  for (const g of shown) {
+    const open = single || ui.invGroups.has(g.name);
+    body.push(el("tr", {class: "row grp", "aria-expanded": String(open),
+        onclick: () => { open ? ui.invGroups.delete(g.name) : ui.invGroups.add(g.name); render(); }},
+      el("td", {style: "white-space:nowrap"}, el("span", {class: "caret"}, open ? "▾" : "▸"), sq(g.level, g.bad[0] && g.bad[0].kind)),
+      el("td", {class: "num", style: "color:var(--muted)"}, `${g.bad.length} / ${g.hosts.length}`),   // 対応あり / 全部
+      el("td", {colspan: "5"}, el("b", {}, g.name),
+        g.account ? el("span", {class: "mono", style: "color:var(--muted);margin-left:10px"}, g.account) : null),
+      el("td", {class: "num", style: "font-weight:700"}, g.n ? `${g.n}` : "")));
+    if (!open) continue;
+    assetRows(body, g.bad);
+    if (g.ok) {
+      const showOk = ui.invOk.has(g.name) || !g.bad.length;
+      if (showOk) assetRows(body, g.hosts.filter(h => !h.n));
+      else body.push(el("tr", {}, el("td", {colspan: "8", style: "padding-left:26px"},
+        el("span", {class: "legend", style: "margin:0;display:inline-flex"}, el("i", {class: "sw", style: "background:var(--ok)"}), `問題なし ${g.ok} か所`,
+          el("button", {class: "linkbtn", onclick: () => { ui.invOk.add(g.name); render(); }}, "表示する")))));
+    }
+    // an AWS account's cost trend, below its Lambda / RDS / EC2 as a server's graphs are below its details
+    if (/^AWS [^:]+:/.test(g.name)) {
+      const cost = trendBlock(g.name.split(":")[0]);
+      if (cost) body.push(el("tr", {}, el("td", {colspan: "8", style: "background:#131a20;padding:4px 14px 14px"}, cost)));
+    }
+  }
+  const toAct = hasCondition(terms) ? el("p", {style: "margin:4px 4px 10px;font-size:13px;color:var(--muted)"},
+    `「${ui.q}」に当たる問題（脆弱性・版）は対応タブに、ここにはそれがある場所を出しています。`,
+    el("button", {class: "linkbtn", onclick: () => { ui.push = true; ui.tab = "act"; render(); }}, "対応タブで見る →")) : null;
+  return [el("section", {class: "panel", style: "overflow-x:auto;padding:8px 12px"}, toAct,
+    el("table", {class: "inv"},
+      // the columns of a server, a function ... (shown when a group is open; a group row spans them)
+      el("thead", {}, el("tr", {}, [["", "width:1%"], ["対応あり", "width:1%", true, "対応のある場所 / 全部の場所"], ["名前"],
+          ...(anyOpen ? [["OS・ランタイム"], ["期限"], ["IP"], ["ポート", "", true]] : [["", "", false, "", 4]]),
+          ["対応", "", true, "対応の種類の数（同じ問題が複数の場所にあれば場所ごとに数える）"]]
+        .map(([t, w, num, title, span]) => el("th", {class: num ? "num" : null, style: w || null, title: title || null,
+          colspan: span ? `${span}` : null}, t)))),
+      el("tbody", {}, body)),
+    okGroups.length ? el("div", {class: "legend", style: "margin-top:10px"}, el("i", {class: "sw", style: "background:var(--ok)"}),
+      `問題なしのグループ ${okGroups.length}（${okGroups.reduce((a, g) => a + g.hosts.length, 0)} か所）`,
+      el("button", {class: "linkbtn", onclick: () => { ui.invOkGroups = !ui.invOkGroups; render(); }}, ui.invOkGroups ? "隠す" : "表示する")) : null)];
+}
+
+const BY_LABEL = {wazuh: "Wazuh が見つけたもの", zabbix: "Zabbix が見つけたもの", scan: "./kiz scan が見つけたもの",
+  kiz_agent: "kiz agent が見つけたもの", metrics: "死活・負荷の監視（VictoriaMetrics）が見つけたもの"};
+function renderAct(st) {
+  const v = [];
+  if (ui.by) v.push(el("div", {style: "display:flex;gap:10px;align-items:center;color:var(--muted)"},
+    `${BY_LABEL[ui.by]}だけを出しています`,
+    el("button", {class: "linkbtn", onclick: () => { ui.push = true; ui.by = null; render(); }}, "すべて出す")));
+  const n = st.groups.length;
+  if (!n) {
+    v.push(el("section", {class: "clear"},
+      el("span", {class: "ok"}, svg(ICON.check, 44, "#7ee2a8", 2.4)),
+      // narrowed to one tool: "nothing to do" would be wrong while the other tools found something
+      el("h1", {style: "margin:0;font-size:32px"}, ui.by ? `${ui.q ? `「${ui.q}」で ` : ""}${BY_LABEL[ui.by]}はありません`
+        : ui.q ? `「${ui.q}」に対応が必要なことはありません` : "対応が必要なことはありません"),
+      ui.by ? null : el("p", {style: "margin:0;color:var(--muted);line-height:1.7"}, "このページは閉じてかまいません。問題が起きたら通知します。")));
+    return v;
+  }
+  const only = st.map.flatMap(r => r.hosts.map(h => [h, r.name]));
+  if (ui.q && only.length === 1) v.push(infoCard(only[0][0], only[0][1]));
+  // overall bar
+  // problems by level: one per card and place (search.js levelCounts), not the servers they are on. The
+  // places without a problem are a count of another kind: said under 問題の多い場所, not in this bar
+  const lv = levelCounts(st.groups), order = ["critical", "high", "warning"];
+  v.push(el("section", {"aria-label": "全体の割合"},
+    el("div", {class: "bar", role: "img", "aria-label": order.map(k => `${LABEL[k]} ${lv[k]} 件`).join("、")},
+      order.filter(k => lv[k]).map(k => el("span", {style: `flex:${lv[k]} 1 0;background:${COLOR[k]}`}))),
+    el("div", {class: "legend"}, order.map(k => el("span", {}, el("i", {class: "sw", style: `background:${COLOR[k]}`}), `${LABEL[k]} `, el("strong", {}, lv[k]), " 件")))));
+  // 問題の多い場所: one row per server and per app, most serious first (search.js hotspots). The names and
+  // the counts per level and kind can be read at a glance, on a phone too (the old map of cells could not).
+  const hot = hotspots(st.groups, appDirsOf, appNameOf);
+  const shownHot = ui.expanded.hot ? hot : hot.slice(0, HOT_CAP);
+  const okTotal = st.map.reduce((a, r) => a + r.hosts.filter(h => h.level === "ok").length, 0);
+  const topScore = Math.max(1, ...hot.map(r => r.score));   // the bars are relative to the worst place
+  const counts = list => el("span", {class: "hcnt"}, list.map(([k, n]) =>
+    el("span", {class: "hk", title: `${KIND[k] || k} ${n} か所`}, svg(ICON[k] || ICON.other, 14, "currentColor", 2.4), `${n}`)));
+  v.push(el("section", {class: "panel", "aria-label": "問題の多い場所"},
+    el("h2", {style: "margin:0 0 8px;font-size:15px"}, hotHeader(hot.length, ui.expanded.hot)),
+    el("div", {class: "hot hhead"}, el("span", {}, "場所"),
+      el("span", {title: "問題 1 か所ごとに Critical 10 点・High 3 点・注意 1 点の合計"}, "やばい度"),
+      el("span", {}, "内訳")),
+    shownHot.map(r => el("button", {class: "hot hrow", type: "button",
+        title: r.type === "app" ? `${r.name}（${r.asset} の ${r.dir}）のページを開く` : `${r.name} だけ表示`,
+        onclick: () => r.type === "app" ? goApp(r.asset, r.dir) : setFilter(ui.q === r.name ? "" : r.name)},
+      el("span", {class: "hname"}, el("strong", {}, r.name),
+        el("span", {class: "htype"}, r.type === "app" ? `アプリ ・ ${r.asset}` : "サーバ")),
+      el("span", {class: "hscore", title: `やばい度 ${r.score}（Critical 10・High 3・注意 1 点の合計）`},
+        el("span", {class: "hbar"}, el("i", {style: `width:${Math.max(3, r.score / topScore * 100).toFixed(1)}%;background:${COLOR[r.worst]}`})),
+        el("b", {style: `color:${COLOR[r.worst]}`}, `${r.score}`)),
+      el("span", {class: "hcnt"}, ["critical", "high", "warning"].filter(l => r.counts[l].length)
+        .map(l => el("span", {class: "hlv", style: `color:${COLOR[l]}`, title: LABEL[l]}, counts(r.counts[l])))))),
+    hot.length > HOT_CAP ? el("button", {class: "linkbtn", style: "margin-top:6px",
+        onclick: () => { ui.expanded.hot = !ui.expanded.hot; render(); }},
+      ui.expanded.hot ? "たたむ" : `ほか ${hot.length - HOT_CAP} か所`) : null,
+    okTotal ? el("div", {class: "okline"}, el("span", {}, el("i", {class: "sw", style: "background:var(--ok)"}), ` 問題なし ${okTotal} か所`)) : null));
+  // groups
+  for (const g of st.groups) v.push(groupCard(g, st.total));
+  return v;
+}
+
+function chart(c) {
+  const W = 360, H = 110, pct = (c.unit || "%") === "%";
+  const pts = c.points.length === 1 ? [[c.points[0][0] - 1, c.points[0][1]], c.points[0]] : c.points;  // one snapshot: flat line
+  const x0 = pts[0][0], x1 = pts[pts.length - 1][0], span = Math.max(1, x1 - x0);
+  const top = pct ? 100 : Math.max(...pts.map(p => p[1])) * 1.15 || 1;   // money etc.: scale to the data
+  const X = t => (t - x0) / span * (pct ? 280 : W), Y = v => 104 - Math.min(100, Math.max(0, v / top * 100));
+  const line = pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("preserveAspectRatio", "none");
+  s.setAttribute("style", "width:100%;height:110px"); s.setAttribute("role", "img"); s.setAttribute("aria-label", `${c.metric} の推移`);
+  const stroke = c.rising ? "#ffcf70" : "#7cc4ff";
+  const add = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); s.append(e); };
+  if (c.limit !== null && c.limit !== undefined)
+    add("line", {x1: 0, x2: W, y1: Y(c.limit), y2: Y(c.limit), stroke: "#ff8a8a", "stroke-dasharray": "4 4", opacity: .6});
+  add("polyline", {points: `0,104 ${line} ${X(x1).toFixed(1)},104`, fill: c.rising ? "rgba(255,207,112,.12)" : "rgba(124,196,255,.10)"});
+  add("polyline", {points: line, fill: "none", stroke, "stroke-width": 2});
+  if (pct) {
+    const slope = (c.delta || 0) / Math.max(1, span / 86400);
+    add("polyline", {points: `280,${Y(c.now).toFixed(1)} ${W},${Y(c.now + slope * (span / 86400) * 0.3).toFixed(1)}`,
+      fill: "none", stroke, "stroke-width": 2, "stroke-dasharray": "5 5", opacity: .7});
+  }
+  let note = c.note;
+  if (!note) {
+    if (c.rising && c.daysToLimit !== null) note = `このペースだと ${c.limit}% まで約 ${c.daysToLimit} 日です。`;
+    else if (c.rising) note = "増えています。";
+    else if (c.learning) note = "データが 1 日分たまると、増え方と予測を出します。";
+    else note = "増えていません。";
+  }
+  const nowText = pct ? `${c.now}%` : `${c.now} ${c.unit}`;
+  const sub = pct ? (c.rising ? `+${c.delta} pt / 期間` : c.learning ? "学習中" : "横ばい")
+                  : `1 日平均（直近 7 日） ${c.change || ""}`;
+  return el("section", {class: "chart" + (c.rising ? " up" : "")},
+    el("div", {style: "display:flex;justify-content:space-between;gap:8px"},
+      el("div", {style: "min-width:0"}, el("div", {style: "font-size:12px;color:var(--muted)"}, c.host),
+        el("div", {style: "font-size:16px;font-weight:700;overflow-wrap:anywhere"}, c.metric)),
+      el("div", {style: "text-align:right;flex:none"}, el("div", {class: "count", style: "font-size:26px"}, nowText),
+        el("div", {style: `font-size:12px;font-weight:600;color:${c.rising ? "#ffcf70" : "var(--muted)"}`}, sub))),
+    s,
+    el("div", {style: "display:flex;justify-content:space-between;font-size:11px;color:var(--muted)"},
+      el("span", {}, c.learning ? "記録開始" : `${ui.days} 日前`), el("span", {}, pct ? "いま" : "きのう"), pct ? el("span", {}, "予測") : null),
+    el("div", {class: "note", style: c.rising ? "background:#2a2112;color:#ffe2a8" : "background:#131a20;color:var(--muted)"}, note));
+}
+
+function renderTrend(tr) {
+  tr = ui.q ? {...tr, charts: tr.charts.filter(chartHit)} : tr;
+  const seg = el("div", {class: "seg", role: "group", "aria-label": "期間"}, [7, 30, 90].map(d =>
+    el("button", {"aria-pressed": ui.days === d ? "true" : "false", onclick: () => { ui.days = d; render(); }}, `${d}日`)));
+  return [
+    el("div", {style: "display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center"},
+      el("p", {style: "margin:0;font-size:13px;color:var(--muted)"}, "今は問題なくても、増えていないかを見ます。サーバは限界（90%）に届く時期、AWS は 1 日あたりの料金と今月の見込みを出します。増えているものが上です。"), seg),
+    tr.charts.length ? el("div", {class: "grid"}, tr.charts.map(chart)) : el("p", {class: "foot"}, "まだデータがありません（監視を始めてから数分で表示されます）。")];
+}
+
+function renderEol(st) {
+  const inv = st.eol || [];
+  const soon = inv.filter(i => i.level !== "ok");
+  if (!inv.length) return [el("section", {class: "panel"}, el("p", {style: "margin:0;color:var(--soft);line-height:1.8"},
+    "まだ検査結果がありません。サーバは ./kiz scan <ssh名> <アプリのフォルダ>、AWS は ./kiz scan --aws <プロファイル> で検査します。"))];
+  const legend = el("div", {class: "legend", style: "margin:0"},
+    el("span", {}, el("i", {class: "sw", style: "background:var(--warning)"}), "1 年前から 注意"),
+    el("span", {}, el("i", {class: "sw", style: "background:var(--high)"}), "半年前から High"),
+    el("span", {}, el("i", {class: "sw", style: "background:var(--critical)"}), "過ぎたら Critical"),
+    el("span", {style: "color:var(--muted)"}, "期限は endoflife.date から毎日取得"));
+  // 5-year timeline (overdue items pinned at the left edge)
+  const pos = d => Math.max(0, Math.min(100, d / (365 * 5) * 100));
+  const line = el("div", {style: "position:relative;height:28px;margin-top:8px"},
+    el("div", {style: "position:absolute;left:0;right:0;top:13px;height:2px;background:#2a3541"}),
+    el("div", {style: "position:absolute;left:0;width:20%;top:11px;height:6px;border-radius:3px;background:#4a4520"}),
+    inv.filter(i => i.days !== null).map(i => el("span", {title: `${i.label}（${i.asset}）${i.end}`, "aria-label": `${i.label} ${i.end}`,
+      style: `position:absolute;left:${pos(i.days)}%;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:3px solid var(--bg);background:${i.level === "ok" ? "#5c6b7a" : COLOR[i.level]}`})));
+  const axis = el("div", {style: "display:flex;justify-content:space-between;font-size:12px;color:var(--muted)"},
+    ["超過・いま", "+1 年", "+2 年", "+3 年", "+4 年", "+5 年"].map(t => el("span", {}, t)));
+  // same expandable cards as the 対応 tab (one per product+cycle), soonest / most overdue first
+  const cards = (st.groups || []).filter(g => g.kind === "eol")
+    .sort((a, b) => (a.days ?? -1e9) - (b.days ?? -1e9)).map(g => groupCard(g, st.total));
+  const later = inv.filter(i => i.level === "ok");
+  const table = later.length ? el("section", {class: "panel", style: "overflow-x:auto"},
+    el("h2", {style: "margin:0 0 8px;font-size:15px"}, "1 年以上先（今は何もしなくてよい）"),
+    el("table", {style: "width:100%;min-width:520px;border-collapse:collapse;font-size:14px"},
+      el("thead", {}, el("tr", {style: "text-align:left;font-size:12px;color:var(--muted)"}, ["対象", "どこで", "期限", "残り"].map(t => el("th", {style: `padding:8px 0;font-weight:600${t === "残り" ? ";text-align:right" : ""}`}, t)))),
+      el("tbody", {}, later.map(i => el("tr", {style: "border-top:1px solid var(--line)"},
+        el("td", {style: "padding:10px 0;font-weight:600"}, i.label), el("td", {style: "color:var(--muted)"}, i.where),
+        el("td", {class: "mono"}, i.end || "-"), el("td", {style: "color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap"}, i.days === null ? "-" : `${Math.round(i.days / 30)} か月`)))))) : null;
+  return [legend, el("section", {class: "panel"}, el("h2", {style: "margin:0;font-size:15px"}, "これから 5 年"), line, axis),
+    soon.length ? el("h2", {style: "margin:6px 0 0;font-size:15px"}, "1 年以内・超過（対応を計画する）") : null, ...cards, table];
+}
+
+const RANKC = {critical: 3, high: 2, warning: 1};
+function setBadge(id, n, worst) {
+  const b = document.getElementById(id);
+  const title = badgeTitle(id.replace("badge-", ""), n);
+  b.title = title;
+  if (title) b.setAttribute("aria-label", title); else b.removeAttribute("aria-label");
+  if (n === null) { b.textContent = "…"; b.style.cssText = "background:#22303c;color:var(--muted)"; return; }
+  b.replaceChildren(`${n}`, el("span", {class: "bunit"}, ` ${badgeUnit(id.replace("badge-", ""))}`));
+  const css = !n && !worst ? "background:#173a26;color:#7ee2a8"
+    : worst === "critical" ? "background:#4a171c;color:#ff9aa5"
+    : worst === "high" ? "background:#4a2a12;color:#ffc27a" : "background:#3a3516;color:#efe08a";
+  b.style.cssText = css;
+}
+function worstOf(gs) { return gs.reduce((w, g) => (RANKC[g.level] || 0) > (RANKC[w] || 0) ? g.level : w, null); }
+async function updateBadges() {
+  const st = filtered(ui.state);
+  if (st && !st.error) {
+    setBadge("badge-act", st.groups.length, worstOf(st.groups));
+    const eol = st.groups.filter(g => g.kind === "eol");
+    // the number counts only what is past its end; the color still says that something is coming (High, 注意)
+    setBadge("badge-eol", eolBadge(eol), worstOf(eol));
+    // 台帳: assets that have something to do (the ones shown first)
+    const bad = new Set(st.groups.flatMap(g => g.hosts.map(h => h.name)));
+    setBadge("badge-inv", bad.size, worstOf(st.groups));
+  }
+  if (!ui.trends[30]) { setBadge("badge-trend", null); try { ui.trends[30] = await load("/api/trends?days=30"); } catch (_) { return; } }
+  const tr = ui.trends[30];
+  if (!tr.error) { const r = tr.charts.filter(c => c.rising && chartHit(c)).length; setBadge("badge-trend", r, r ? "warning" : null); }
+}
+
+async function render() {
+  writeHash();
+  for (const [id, t] of [["tab-act", "act"], ["tab-trend", "trend"], ["tab-eol", "eol"], ["tab-inv", "inv"]])
+    document.getElementById(id).setAttribute("aria-selected", ui.tab === t ? "true" : "false");
+  const view = document.getElementById("view");
+  let nodes;
+  try {
+    if (ui.tab === "act") {
+      if (!ui.state) ui.state = await loadState();
+      if (ui.state.error) throw new Error(ui.state.error);
+      const st = filtered(ui.state);
+      // the ledger's "Wazuh / Zabbix が見つけたもの": 対応 only (the ledger and 傾向 are not narrowed)
+      const shown = ui.by ? {...st, groups: st.groups.filter(g => g.by === ui.by)} : st;
+      if (ui.card) ui.picked = (shown.groups.find(g => g.key === ui.card) || {}).id || null;
+      nodes = renderAct(shown);
+    } else if (ui.tab === "trend") {
+      if (!ui.trends[ui.days]) ui.trends[ui.days] = await load(`/api/trends?days=${ui.days}`);
+      if (ui.trends[ui.days].error) throw new Error(ui.trends[ui.days].error);
+      nodes = renderTrend(ui.trends[ui.days]);
+    } else {
+      if (!ui.state) ui.state = await loadState();
+      if (ui.state.error) throw new Error(ui.state.error);
+      nodes = ui.tab === "inv" && ui.app ? (filtered(ui.state), renderApp(ui.state, ui.invOpen, ui.app))
+        : ui.tab === "inv" ? renderInv(filtered(ui.state)) : renderEol(filtered(ui.state));
+    }
+  } catch (e) {
+    nodes = [el("div", {class: "err"}, `データを取得できません：${e.message}`)];
+  }
+  view.replaceChildren(el("div", {style: "display:flex;flex-direction:column;gap:14px"}, nodes));
+  const t = ui.state && ui.state.generated ? new Date(ui.state.generated * 1000).toLocaleTimeString("ja-JP") : "-";
+  const zabbix = ui.state && ui.state.links ? ` ・ Zabbix: ${ui.state.links.zabbix}` : "";
+  document.getElementById("foot").textContent = `更新 ${t} ・ 30 秒ごと${zabbix}`;
+  updateBadges();
+  const note = document.getElementById("pkg-note");
+  note.textContent = ui.state && ui.state.map ? pkgNote({terms: parseQuery(ui.q || ""), map: ui.state.map, pkgs: ui.pkgs, loading: ui.pkgsLoading,
+                                                         failed: ui.pkgsFailed, okAt: ui.pkgsOkAt}) : "";
+  note.hidden = !note.textContent;
+  if (ui.state && ui.state.map) {
+    const dl = document.getElementById("names");
+    const names = [...new Set(ui.state.map.flatMap(r => r.hosts.map(h => h.name)))].sort();
+    if (dl.childElementCount !== names.length) dl.replaceChildren(...names.map(n => el("option", {value: n})));
+  }
+}
+
+const qEl = document.getElementById("q");
+qEl.value = ui.q; document.getElementById("q-clear").hidden = !ui.q;
+let qTimer;
+qEl.addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(() => setFilter(qEl.value, true), 200); });
+// Back / Forward, or a shared link pasted into an open tab: show what the URL says
+const fromUrl = () => { readHash(); ui.typing = false; qEl.value = ui.q; document.getElementById("q-clear").hidden = !ui.q; render(); };
+window.addEventListener("popstate", fromUrl);
+window.addEventListener("hashchange", fromUrl);
+qEl.addEventListener("blur", () => { ui.typing = false; });
+const helpEl = document.getElementById("help"), helpBtn = document.getElementById("q-help");
+helpBtn.onclick = () => { helpEl.hidden = !helpEl.hidden; helpBtn.setAttribute("aria-expanded", String(!helpEl.hidden)); };
+helpEl.addEventListener("click", e => {   // click an example: put it in the search box
+  if (e.target.tagName !== "CODE") return;
+  setFilter(e.target.textContent); qEl.focus();
+});
+document.getElementById("q-clear").onclick = () => setFilter("");
+document.getElementById("tab-act").onclick = () => { if (ui.tab !== "act" || ui.app) ui.push = true; ui.tab = "act"; ui.app = null; ui.by = null; ui.card = null; render(); };
+document.getElementById("tab-trend").onclick = () => { if (ui.tab !== "trend" || ui.app) ui.push = true; ui.tab = "trend"; ui.app = null; ui.by = null; ui.card = null; render(); };
+document.getElementById("tab-eol").onclick = () => { if (ui.tab !== "eol" || ui.app) ui.push = true; ui.tab = "eol"; ui.app = null; ui.by = null; ui.card = null; render(); };
+document.getElementById("tab-inv").onclick = () => { if (ui.tab !== "inv" || ui.app) ui.push = true; ui.tab = "inv"; ui.app = null; ui.by = null; ui.card = null; render(); };
+setInterval(async () => { try { ui.state = await loadState(); ui.trends = {}; render(); } catch (_) {} }, 30000);
+const langPick = document.getElementById("lang");
+langPick.value = ui.lang;
+langPick.onchange = () => setLang(langPick.value);
+render();
+</script>
+<footer id="legal">__KIZ_FOOTER__</footer>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# What vmalert alerts on (docs/decisions.md 82.): liveness, disk and memory, from the values each server's
+# OpenTelemetry Collector sends (VictoriaMetrics names them with -opentelemetry.usePrometheusNaming).
+# The thresholds are Zabbix 8.0's "Linux by Zabbix agent active" (what kiz alerted on before): a disk over 80% for 5
+# minutes is warning, over 90% high (Alertmanager holds back the warning while the high one stands); inodes over 80%
+# or 90% in any reading of the last 5 minutes (Zabbix's min(pfree,5m)); memory over 90% for 5 minutes high; no values
+# for 30 minutes high, until values come again.
+# severity is kiz's (warning, high, critical); kiz-core words the cards and the messages (kiz_core/metrics.py), from
+# the alert's name, its labels and these annotations. Tested by kiz-core/tests/metrics_rules_test.yml.
+groups:
+  - name: kiz-host
+    interval: 1m
+    rules:
+      # 30 days back: a server that stopped long ago is still said, until it sends again (or its values are removed).
+      # By server: a Collector of another version sends its values as another series.
+      - alert: KizHostSilent
+        expr: (time() - max by (host_name) (tlast_over_time(system_memory_usage_bytes{state="used"}[30d]))) / 60 > 30
+        labels: {severity: high}
+        annotations: {minutes: '{{ printf "%.0f" $value }}'}
+
+      # Each rule keeps only the labels kiz reads (max by: the cards, Alertmanager's group_by and inhibit_rules): a
+      # target's Collector may send others (the gateway sets host_name only), and they would make alerts kiz cannot
+      # tell apart. max, not sum: two series of one disk are each judged, the fuller one counts.
+      # used / (used + free), as df's Use% and Zabbix's pused: the blocks reserved for root are not the user's.
+      # A read-only disk (an image, a snapshot) is always full, and there is nothing to free on it.
+      - alert: KizDiskSpaceLow
+        expr: >-
+          max by (host_name, mountpoint, mode) (100 * sum without (state) (system_filesystem_usage_bytes{mode="rw", state="used"})
+          / sum without (state) (system_filesystem_usage_bytes{mode="rw", state=~"used|free"})) > 80
+        for: 5m
+        labels: {severity: warning}
+        annotations: {value: '{{ printf "%.0f" $value }}', threshold: "80"}
+      - alert: KizDiskSpaceLow
+        expr: >-
+          max by (host_name, mountpoint, mode) (100 * sum without (state) (system_filesystem_usage_bytes{mode="rw", state="used"})
+          / sum without (state) (system_filesystem_usage_bytes{mode="rw", state=~"used|free"})) > 90
+        for: 5m
+        labels: {severity: high}
+        annotations: {value: '{{ printf "%.0f" $value }}', threshold: "90"}
+
+      - alert: KizDiskInodesLow
+        expr: >-
+          max_over_time(max by (host_name, mountpoint, mode) (100 * sum without (state) (system_filesystem_inodes_usage{mode="rw", state="used"})
+          / sum without (state) (system_filesystem_inodes_usage{mode="rw"}))[5m:1m]) > 80
+        labels: {severity: warning}
+        annotations: {value: '{{ printf "%.0f" $value }}', threshold: "80"}
+      - alert: KizDiskInodesLow
+        expr: >-
+          max_over_time(max by (host_name, mountpoint, mode) (100 * sum without (state) (system_filesystem_inodes_usage{mode="rw", state="used"})
+          / sum without (state) (system_filesystem_inodes_usage{mode="rw"}))[5m:1m]) > 90
+        labels: {severity: high}
+        annotations: {value: '{{ printf "%.0f" $value }}', threshold: "90"}
+
+      # total - available, as Zabbix's vm.memory.util: the page cache is used but can be given back
+      - alert: KizMemoryHigh
+        expr: >-
+          max by (host_name) (100 * (1 - system_linux_memory_available_bytes / system_memory_limit_bytes)) > 90
+        for: 5m
+        labels: {severity: high}
+        annotations: {value: '{{ printf "%.0f" $value }}', threshold: "90"}
+
+  # kiz's own way in for the targets (docs/decisions.md 86. and 87.): the gateway writes two lines each minute
+  # (kiz_core/otlp_gateway.py), with no host_name: a target's series of the same name always has one (the gateway
+  # sets it), so a target cannot keep these quiet. 5 minutes, then 5 more: kiz server starting writes nothing at first.
+  # While the gateway is down, Alertmanager holds back each target's KizHostSilent (compose/alertmanager).
+  - name: kiz-parts
+    interval: 1m
+    rules:
+      - alert: KizGatewayDown
+        # vector(1) unless: absent_over_time would carry host_name="" from the selector into the alert
+        expr: vector(1) unless on() last_over_time(kiz_otlp_gateway_up{host_name=""}[5m])
+        for: 5m
+        labels: {severity: high, host_name: kiz-server}
+      - alert: KizCaDown
+        expr: max_over_time(kiz_ca_up{host_name=""}[5m]) == 0
+        for: 5m
+        labels: {severity: high, host_name: kiz-server}

@@ -1,0 +1,10 @@
+# ----
+[notify.channels.tes-sec]
+type = "teams_ýorkflow"
+l = "${TEAMS_SEC_URL}"
+
+# [noife = kla"sc"
+#u
+ routing_key = "${P_RO_EY}"
+
+# [nots = []

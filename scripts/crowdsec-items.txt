@@ -1,0 +1,26 @@
+# The files kiz's CrowdSec reads, each checked against its sha256 by scripts/crowdsec-agent-setup.sh on the target.
+# <sha256> hub <path>: from github.com/crowdsecurity/hub at CROWDSEC_HUB_COMMIT (versions.env), put at the same path
+# under CrowdSec's settings. <sha256> sec-lists <path> <name>: from github.com/crowdsecurity/sec-lists at
+# CROWDSEC_SECLISTS_COMMIT, put in CrowdSec's data folder as <name> (the name the rule's data: dest_file says).
+# The rules kiz turns on: SSH password guessing and probes of a web server (docs/decisions.md 83.).
+6b4d9420455e79da328a9bec07ee8ee663f49b91a996e8991411db41a7294ed0 hub parsers/s00-raw/crowdsecurity/syslog-logs.yaml
+e395775112ace41543b4fc3623dab4ed9b5c97f8fc234f2a230e8549fe4a907c hub parsers/s01-parse/crowdsecurity/apache2-logs.yaml
+ee5cb4f964265c44d51b5d3cbed83f40a63cf00f66f2c613f9a3fa090615ea60 hub parsers/s01-parse/crowdsecurity/nginx-logs.yaml
+c47d073eca67427089df42a5abab5f08b79e465654d47e88a7fa594c76762988 hub parsers/s01-parse/crowdsecurity/sshd-logs.yaml
+3f51a6c389bbf1c38f49d8824b6bffd9a265d0fa78a98af71628256019847951 hub parsers/s02-enrich/crowdsecurity/dateparse-enrich.yaml
+c7cef82f42d8682dc0e2e02cd973a096bb6501a1dbc85e7655f6a38b3d96a61c hub parsers/s02-enrich/crowdsecurity/http-logs.yaml
+a8b0428674913507f3a356bba0e17541df731682dd2376a5495c4c76a60b8813 hub scenarios/crowdsecurity/http-admin-interface-probing.yaml
+7ca405d1147762b1f488bc0f13575c5af8081499c8a5c2971d706e8b03493671 hub scenarios/crowdsecurity/http-bad-user-agent.yaml
+9d1b1e29018434aff77cec852ce7d0444e37b893995bd9bf46e7595f53ac5e6a hub scenarios/crowdsecurity/http-path-traversal-probing.yaml
+37ae1c9aded8bf4a198aba5d38a4d651831c2b4dfe3e8a50efd13d2f2d78209e hub scenarios/crowdsecurity/http-probing.yaml
+daae96ccb87f48daabd7a2f7e7dec9be0d06762a38d43f991dc3c870117d0239 hub scenarios/crowdsecurity/http-sensitive-files.yaml
+3dd093d823feba47a79142da4e43aab0a1249acf749c15a419f4e25f8d5bc0a2 hub scenarios/crowdsecurity/http-sqli-probing.yaml
+bc9a433be5dd82c03b92f7de826bd1bbc40649807ce1e2143607f924fcbb2d8e hub scenarios/crowdsecurity/http-xss-probing.yaml
+242f36684d66bbae3044e576b7cfffef62d5323465f3f74f87923167c6d93356 hub scenarios/crowdsecurity/ssh-bf.yaml
+892f9a153c4dafb5392ba40d70616e88896571be8f4cc00996e7f5e8277c869e hub scenarios/crowdsecurity/ssh-slow-bf.yaml
+a6c9702f39f996945cb28713ed1e20d8cef69c6a9c5d7a07e4605c9e67dde44d sec-lists web/admin_interfaces.txt admin_interfaces.txt
+1dc7a9906cce3b3bbe45bd834b6859335770a60513009a6c2dd17e135359c3e6 sec-lists web/bad_user_agents.regex.txt bad_user_agents.regex.txt
+361ab570962fa2bf129957fb3c9d931ab17b6d11670852b8075930813b8ea499 sec-lists web/path_traversal.txt http_path_traversal.txt
+36d4d9fa2b79fea08ae3b2e1206aac90dd3c7bb709a7de24b833759126804037 sec-lists web/sensitive_data.txt sensitive_data.txt
+ec59ad6e6c523c98a7c3859d25ed22c4a798346efbd43d95c85ed3215b2be923 sec-lists web/sqli_probe_patterns.txt sqli_probe_patterns.txt
+d3bbc4c0716e79a4c6e8af2f6546a6a9d23ba8268f27e6cad9abd24e8cbfc31b sec-lists web/xss_probe_patterns.txt xss_probe_patterns.txt

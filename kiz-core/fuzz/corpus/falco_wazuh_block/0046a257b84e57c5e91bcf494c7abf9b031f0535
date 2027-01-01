@@ -1,0 +1,9 @@
+<ossec_config>
+  <c<ossfig/>
+<!alco: end -><!-- kiz-falco: begin [-->
+<kn by scripts/falco-agent-  
+<!-- kiz-falco: end -->
+<keep/>
+<!-- kiz-falco: begin -->
+<kig/>
+<!-- kiz-crowdsec: end -->

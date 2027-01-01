@@ -1,0 +1,9 @@
+# ----
+[notify.channels.ts-sec]
+type = "${TEAMS_SEC_URL}"
+
+# e = kla"sc"
+#u
+ routkey = "${P_RO_EY}"
+
+# [nots = []

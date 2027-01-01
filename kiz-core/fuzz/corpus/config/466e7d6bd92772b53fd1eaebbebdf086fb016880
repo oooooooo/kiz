@@ -1,0 +1,16 @@
+# kiall.sh cop----------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slack-/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dailyotify)
+to = ["teams-sec"]
+
+# guage: "ja" ( J

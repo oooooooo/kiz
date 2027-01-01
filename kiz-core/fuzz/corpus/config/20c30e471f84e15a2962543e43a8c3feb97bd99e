@@ -1,0 +1,9 @@
+# --
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notia p
+[[notify.routes]]
+severity = "vuity"
+#- 

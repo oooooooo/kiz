@@ -1,0 +1,9 @@
+#-
+[notify.channels.eas-ec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notia
+[[notify.routes]]
+severity = "vity"
+#- 

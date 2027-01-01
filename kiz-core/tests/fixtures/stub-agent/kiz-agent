@@ -1,0 +1,18 @@
+#!/bin/bash
+# kiz agent (stub): written by scripts/wazuh-agent-setup.sh; run by the Wazuh agent (command wodle kiz-agent).
+exec 2>/dev/null
+ulimit -c 0
+umask 077
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+state=/var/lib/kiz-agent
+started="$(date +%s)"
+run="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+last="$(cat "$state/last" 2>/dev/null)"
+skipped=""
+if [[ "$last" =~ ^[0-9]+$ ]] && (( started >= last && started - last < 3600 )); then
+  skipped=',"skipped":"hourly"'
+else
+  echo "$started" > "$state/last.new" && mv -f "$state/last.new" "$state/last"
+fi
+printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"stub-1","started":"%s","ended":"%s"%s}\n' \
+  "$run" "$started" "$(date +%s)" "$skipped"

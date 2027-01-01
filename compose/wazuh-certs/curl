@@ -1,0 +1,21 @@
+#!/bin/sh
+# kiz's stand-in for curl inside Wazuh's certificate generator (compose/wazuh-certs/override.yml, put before
+# /usr/bin in its PATH). The generator's start-up downloads Wazuh's certificate tool and runs it as root without
+# checking it: scripts/install-certs.sh downloads it first and checks its sha256, and this hands that file over.
+# The generator runs without network, so nothing else can be fetched either.
+out="" url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) [ $# -ge 2 ] || exit 1; out="$2"; shift 2 ;;   # bash's shift 2 of one argument shifts none
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+# the production bucket only, no query: the start-up tries packages-dev.wazuh.com when this fails
+case "$url" in
+  *[?#]*) ;;
+  https://packages.wazuh.com/[0-9]*.[0-9]*/wazuh-certs-tool.sh)
+    [ -n "$out" ] && exec cp "${KIZ_CERTS_TOOL_IN:-/kiz/wazuh-certs-tool.sh}" "$out" ;;
+esac
+echo "kiz: nothing is downloaded here (the generator runs without network): ${url:-no URL}" >&2
+exit 1

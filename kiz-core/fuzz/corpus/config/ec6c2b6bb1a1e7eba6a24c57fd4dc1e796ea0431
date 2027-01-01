@@ -1,0 +1,19 @@
+# ki€”'sm
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#nnel are re
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # addagerdutyng
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heart", "maintenance"]   #
+to = ["teams-sec"]
+
+# -------alues: fiigu----gistries = 

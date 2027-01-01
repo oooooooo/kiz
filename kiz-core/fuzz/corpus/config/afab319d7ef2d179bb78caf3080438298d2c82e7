@@ -1,0 +1,20 @@
+# kiz -----
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#herd for ph-
+[notify.channels.veim-ssec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+ #
+[notify.channels.ops]
+#ÿÿÿÿc]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [o
+[notify.channels.tnoify.chaels.teamsfy.chant.ms-c]
+type = "wo(k+lo${TEAMS_SEC_URL}"
+
+# 

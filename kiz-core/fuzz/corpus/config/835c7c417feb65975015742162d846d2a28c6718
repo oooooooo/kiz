@@ -1,0 +1,17 @@
+#EEEEEEEEEEEEEEEEEEEEEEEE
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.chanagerduty" h
+[notify.channels.veams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+ #
+[notify.channels.slack-ops]
+#Y’’’’Y ‚Äî k i[nlow"
+urlrd = "${TEAMS_SEC_URL}"
+
+url = "${TEAMS_SEC_URL}"
+
+# [noyy.c[]

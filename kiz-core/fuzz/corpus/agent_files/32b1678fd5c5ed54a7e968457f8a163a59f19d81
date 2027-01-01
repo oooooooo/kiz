@@ -1,0 +1,6 @@
+{"alert4LjAtMT":"."}]}}
+{"alert":"1795741200.5","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"clean","run":"d9c03="}}
+{"alert":"0897870600.4","at":1795741200.0,"name":"kiz-server","data":{"k4":["L3RtcC90bXA4ejFfdWJmNS9yb290fileL3Nydi9zaG9w"]}}
+{"alert":"1795741200.6","jt":1795741200.0,"name":"kiz-server","data":{"kiz":"agent0:17d9c03="}}
+{"alert":"1795741200.4","at":1795741200.0,"name":"kiz-server","data":{"k4":["L3RtcC90bXA4ejfdWJmNS9yb290L3Nydi9zaG9w"]}}
+{"alert":"1795741200.6","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"done","run":"d9c03d6911c3b5a9","agent":"4","skip":"e3b0c44298fc1c14","started":"1797524800","ended":"1797524801","status":"ok","apps":"1","checked":"1","not_checked":"0","left64":[],"slow":[{"app64":"L3RtcC90bXA4ejFfdWJmNS9yb290L3Nydi9zaG9w","s":"0"}]}}

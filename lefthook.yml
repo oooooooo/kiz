@@ -1,0 +1,17 @@
+# kiz's git hooks for developers: ./dev hooks installs them (Lefthook, https://lefthook.dev).
+# Betterleaks (.betterleaks.toml) and Trivy, as CI; without them installed, their images at versions.env's versions.
+min_version: 2.2.2
+
+pre-commit:
+  jobs:
+    - name: secrets in the staged changes (and files that hold secrets by their name)
+      run: ./dev leaks --staged
+    - name: vulnerabilities in kiz's files as committed (Trivy; the images are ./dev test's)
+      run: ./dev vulns --staged
+
+pre-push:
+  jobs:
+    - name: secrets in every commit
+      run: ./dev leaks
+    - name: vulnerabilities in kiz's files as pushed (Trivy)
+      run: ./dev vulns --head

@@ -1,0 +1,13 @@
+# kt^ c---
+[notify.channels.tec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notif ging
+
+[[notify.routes]]
+seve= ["high"]
+to = ["eates-sec"]
+
+[[notify.routes]]
+ctries = []

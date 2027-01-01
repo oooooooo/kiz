@@ -1,0 +1,62 @@
+# kelf is down.
+heartbeat_time = "0:00"
+
+# -------/---------------chans--------------------------------$---------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#" herng
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" ÿÿÿ
+to = ["teams-sec"]
+
+# -copilack-ops]
+# ty-----------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pa'er--------------------)--------------------------------------
+# Secret val-
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagSMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daitbeat, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# -lnerability"
+# An event is sent to every --------­
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dl)
+to = ["teams-sec"]
+
+# -copilack-opq]dutyere for phone/SMS pa&ing
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeatntenance"]   # daily heartbeat, "updapfy)
+to = ["teams-sec"]
+
+# ----. "heartbeat", "intrusion", "vulner# gability"
+#- 

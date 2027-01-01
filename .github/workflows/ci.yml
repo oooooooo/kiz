@@ -1,0 +1,43 @@
+# ./dev ci on GitHub's machine: every check is written in ./dev, none here (kiz-core/tests/test_dev_cli.py).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1 (a tag can be moved; a commit cannot)
+        with:
+          fetch-depth: 0           # the secret scan reads every commit, and ./dev ci compares with origin/main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version-file: infra/.node-version
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+        with:
+          enable-cache: false      # a pull request's run writes nothing that a later run reads
+      - name: zsh (a test runs the copied commands in it)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+      - name: pnpm (the version in infra/package.json)
+        run: corepack enable
+      - name: Let tests make user namespaces (Ubuntu 24.04 forbids it)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Sign gh in with this run's read-only token
+        # zizmor asks GitHub about the pinned actions with gh's token. A pull request's code can read it: it reads
+        # this public repository and nothing more (permissions above), and ends with the run
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | gh auth login --with-token
+      - name: ./dev ci
+        run: ./dev ci

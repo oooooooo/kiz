@@ -1,0 +1,67 @@
+# kiz — site configuration.
+# scripts/install.sh copies this file to config/kiz.toml on first run.
+# Secrets are never written here: use ${VAR} and put the value in .env (the only secrets file).
+
+[general]
+site_name = "example-corp"
+timezone = "Asia/Tokyo"
+# The dashboard's language: "ja" (Japanese) or "en" (English). Each viewer can switch on the page.
+lang = "ja"
+# Daily "I am alive" message, sent directly (not through Zabbix),
+# so you notice when the monitoring stack itself is down.
+heartbeat_time = "09:00"
+
+# ---------------------------------------------------------------------------
+# Notification channels. Add as many as you like; each needs a unique name.
+# Supported types: teams_workflow, slack, pagerduty, webhook
+# ---------------------------------------------------------------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slack-ops]
+# type = "slack"
+# url = "${SLACK_OPS_URL}"
+
+# [notify.channels.pagerduty]
+# type = "pagerduty"
+# routing_key = "${PAGERDUTY_ROUTING_KEY}"
+
+# [notify.channels.siem-webhook]
+# type = "webhook"
+# url = "${GENERIC_WEBHOOK_URL}"
+
+# ---------------------------------------------------------------------------
+# Routes: which events go to which channels.
+# severity: critical | high | warning | info   (list)
+# category: optional, e.g. "heartbeat", "intrusion", "vulnerability"
+# An event is sent to every route it matches (duplicates per channel are removed).
+# ---------------------------------------------------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# ---------------------------------------------------------------------------
+# Secret values: file names kiz does not look in (besides .env, never read), in every app on every server.
+# Names only (no folders, no patterns), e.g. [".env.prd", "master.key"]. After a change, run ./kiz update, then each
+# server's line again (./kiz scan <server> prints it).
+# ---------------------------------------------------------------------------
+[secrets]
+skip = []
+
+# ---------------------------------------------------------------------------
+# Container images: kiz server pulls the images in the servers' Dockerfiles (FROM) and running containers to check
+# them, only from Docker Hub, ghcr.io, gcr.io, quay.io, public.ecr.aws, mcr.microsoft.com and registry.k8s.io.
+# A server names the images, so another registry (one inside your network) is not pulled unless you add it here:
+# names with an optional port, e.g. ["registry.example.com", "10.0.0.5:5000"]. It counts from the next scan.
+# ---------------------------------------------------------------------------
+[images]
+registries = []

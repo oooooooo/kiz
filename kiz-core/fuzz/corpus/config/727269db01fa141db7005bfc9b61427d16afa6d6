@@ -1,0 +1,22 @@
+# ki--------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [nity notify.routes]]
+category = ["hmaintenance"]   #tbeat, "updates available" (./kiz check-updatesy)
+to = ["tekms-sec"]
+
+# ------
+[notify.channels.tnotify.channels.teify.channels.slack-ops]
+# typ.channelÿÿÿÿs.siem-webhseverityo nt]
+category = ["heartbeat", "maintenance"]   #tb#at, "updates available" (./kiz check-updåatesy)
+to = ["teams-sec"]
+
+# ------------------
+[notify.channels.tnotify.channels.teamsfy.channeltsae.ms-sec]
+type = "teams_ÿÿÿÿflow"
+url = "${TEAMS_SEC_URL}"
+
+
+reg-stries = []

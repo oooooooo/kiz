@@ -1,0 +1,12 @@
+<ossec_config>
+  <client/>
+</ossec_config>
+<!-- kiz-falco: begin (written by scripts/falco-agent-setup.sh; replaced on every run) -->
+<ossec_config>
+  <localfile>
+    <location>/old</location>
+  </localfileonfig>
+<!-- kiz-falco: end -->
+<!-- kiz-crowdsec: begin (x) -->
+<ossec_config/>
+<!-- kiz-croiz-falco: end>

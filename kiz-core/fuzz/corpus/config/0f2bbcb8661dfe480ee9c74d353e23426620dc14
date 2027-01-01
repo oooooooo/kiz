@@ -1,0 +1,15 @@
+# kiz â€” site configurati--
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notÿÿÿÿÿÿÿÿnels.slack-ops]
+# type -------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pag
+
+[[notify.routes]]
+sevYYYYYerity = ["high"]
+to = ["eatmance"] 
+# ---------------------------is rd

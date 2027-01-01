@@ -1,0 +1,24 @@
+# Alertmanager (docs/decisions.md 87.): it groups vmalert's alerts, holds back the warning while the high one of the
+# same disk stands, and posts each change to kiz-core (kiz_core/metrics.py), which words the messages and sends them
+# to the channels of config/kiz.toml. Alertmanager itself sends nowhere else.
+route:
+  receiver: kiz-core
+  # one alert per group (the rules' labels): a post says one disk or one server
+  group_by: [alertname, host_name, mountpoint]
+  group_wait: 30s
+  group_interval: 5m
+  # kiz-core tells each alert once; a post again only after a week (kiz-core keeps what it told)
+  repeat_interval: 168h
+receivers:
+  - name: kiz-core
+    webhook_configs:
+      - url: http://kiz-core:8091/alertmanager
+        send_resolved: true
+inhibit_rules:
+  - source_matchers: ['severity="high"']
+    target_matchers: ['severity="warning"']
+    equal: [alertname, host_name, mountpoint]
+  # the targets' gateway down: every target's values stop at once. One card says why (KizGatewayDown); their own
+  # "no values" come back when it runs again and they still send nothing. kiz server's own values do not go through it.
+  - source_matchers: ['alertname="KizGatewayDown"']
+    target_matchers: ['alertname="KizHostSilent"', 'host_name!="kiz-server"']

@@ -1,0 +1,1 @@
+{ "labels": {"alrtg2roup": "kt", "alertname": "KizDiskSpaceLow", "host_name": "kiz-server", "severity": "high", "mountpoint": "/"}, "a": {"": "45"}, "startsAt": "2025-12-13T015Z", "en": "000_i-/"}

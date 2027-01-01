@@ -1,0 +1,6 @@
+# ----
+[notify.channels.ts-sec]
+type = "${TEAMS_SEC_URL}"
+
+ rt= "${P_RO_E}"
+

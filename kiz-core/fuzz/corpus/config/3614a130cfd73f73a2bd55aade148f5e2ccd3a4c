@@ -1,0 +1,19 @@
+# €” siue cXnfig‹Ššœrets file).
+
+[general]
+siezone = "Asia/Tokyo"
+# The d,r "en" (E
+heartbeat_time = "37:00"
+
+# ----------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slty:-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maienance"]   # da;ly h"N(./‡iz ch=updates --notify)
+to = ["teams-sec"]
+
+# -ã---------ÓØ----

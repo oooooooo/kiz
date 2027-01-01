@@ -1,0 +1,1313 @@
+{
+ "SchemaVersion": 2,
+ "Trivy": {
+  "Version": "0.76.2"
+ },
+ "ReportID": "01a23cdc-a4f2-7779-a42e-e01600b7d4db",
+ "CreatedAt": "2026-12-03T17:03:42.834492956Z",
+ "ArtifactName": "/r",
+ "ArtifactType": "filesystem",
+ "Metadata": {
+  "OS": {
+   "Family": "ubuntu",
+   "Name": "24.04"
+  }
+ },
+ "Results": [
+  {
+   "Target": "/r (ubuntu 24.04)",
+   "Class": "os-pkgs",
+   "Type": "ubuntu",
+   "Packages": [
+    {
+     "ID": "bash@5.2.21-2ubuntu4",
+     "Name": "bash",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/bash@5.2.21-2ubuntu4?arch=amd64&distro=ubuntu-24.04",
+      "UID": "b3c03eeb210f4057"
+     },
+     "Version": "5.2.21",
+     "Release": "2ubuntu4",
+     "Arch": "amd64",
+     "SrcName": "bash",
+     "SrcVersion": "5.2.21",
+     "SrcRelease": "2ubuntu4",
+     "Maintainer": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "base-files@13ubuntu10.5",
+      "debianutils@5.17build1"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "dmsetup@2:1.02.185-3ubuntu3.2",
+     "Name": "dmsetup",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/dmsetup@1.02.185-3ubuntu3.2?arch=amd64&distro=ubuntu-24.04&epoch=2",
+      "UID": "9e4b4d350b32d049"
+     },
+     "Version": "1.02.185",
+     "Release": "3ubuntu3.2",
+     "Epoch": 2,
+     "Arch": "amd64",
+     "SrcName": "lvm2",
+     "SrcVersion": "2.03.16",
+     "SrcRelease": "3ubuntu3.2",
+     "Maintainer": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "libc6@2.39-0ubuntu8.9",
+      "libdevmapper1.02.1@2:1.02.185-3ubuntu3.2"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-aws@7.0.0-1018.19~24.04.1",
+     "Name": "linux-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws@7.0.0-1018.19~24.04.1?arch=amd64&distro=ubuntu-24.04",
+      "UID": "b01ce73e2a32abb9"
+     },
+     "Version": "7.0.0",
+     "Release": "1018.19~24.04.1",
+     "Arch": "amd64",
+     "SrcName": "linux-meta-aws-7.0",
+     "SrcVersion": "7.0.0",
+     "SrcRelease": "1018.19~24.04.1",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-headers-aws@7.0.0-1018.19~24.04.1",
+      "linux-image-aws@7.0.0-1018.19~24.04.1"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "Name": "linux-aws-headers-6.8.0-1008",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "Version": "6.8.0",
+     "Release": "1008.8",
+     "Arch": "all",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1008.8",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "coreutils@9.4-3ubuntu6.3"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "Name": "linux-headers-6.8.0-1008-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "Version": "6.8.0",
+     "Release": "1008.8",
+     "Arch": "amd64",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1008.8",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "libc6@2.39-0ubuntu8.9",
+      "libssl3t64@3.0.13-0ubuntu3.16",
+      "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+      "zlib1g@1:1.3.dfsg-3.1ubuntu2.3"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-headers-6.8.0-1069-aws@6.8.0-1069.74",
+     "Name": "linux-headers-6.8.0-1069-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "ad2f16e079571d6b"
+     },
+     "Version": "6.8.0",
+     "Release": "1069.74",
+     "Arch": "amd64",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1069.74",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "libc6@2.39-0ubuntu8.9",
+      "libssl3t64@3.0.13-0ubuntu3.16",
+      "zlib1g@1:1.3.dfsg-3.1ubuntu2.3"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-headers-aws@7.0.0-1018.19~24.04.1",
+     "Name": "linux-headers-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-aws@7.0.0-1018.19~24.04.1?arch=amd64&distro=ubuntu-24.04",
+      "UID": "c24829707c835ae0"
+     },
+     "Version": "7.0.0",
+     "Release": "1018.19~24.04.1",
+     "Arch": "amd64",
+     "SrcName": "linux-meta-aws-7.0",
+     "SrcVersion": "7.0.0",
+     "SrcRelease": "1018.19~24.04.1",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-image-6.8.0-1008-aws@6.8.0-1008.8",
+     "Name": "linux-image-6.8.0-1008-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-image-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "728bedfe6878f63a"
+     },
+     "Version": "6.8.0",
+     "Release": "1008.8",
+     "Arch": "amd64",
+     "SrcName": "linux-signed-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1008.8",
+     "Maintainer": "Canonical Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-modules-6.8.0-1008-aws@6.8.0-1008.8"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-image-6.8.0-1069-aws@6.8.0-1069.74",
+     "Name": "linux-image-6.8.0-1069-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-image-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "e0b75fedd4a09860"
+     },
+     "Version": "6.8.0",
+     "Release": "1069.74",
+     "Arch": "amd64",
+     "SrcName": "linux-signed-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1069.74",
+     "Maintainer": "Canonical Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-modules-6.8.0-1069-aws@6.8.0-1069.74"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-image-7.0.0-1018-aws@7.0.0-1018.19~24.04.1",
+     "Name": "linux-image-7.0.0-1018-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-image-7.0.0-1018-aws@7.0.0-1018.19~24.04.1?arch=amd64&distro=ubuntu-24.04",
+      "UID": "2da99aae572bd10b"
+     },
+     "Version": "7.0.0",
+     "Release": "1018.19~24.04.1",
+     "Arch": "amd64",
+     "SrcName": "linux-signed-aws-7.0",
+     "SrcVersion": "7.0.0",
+     "SrcRelease": "1018.19~24.04.1",
+     "Maintainer": "Canonical Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-modules-7.0.0-1018-aws@7.0.0-1018.19~24.04.1"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-image-aws@7.0.0-1018.19~24.04.1",
+     "Name": "linux-image-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-image-aws@7.0.0-1018.19~24.04.1?arch=amd64&distro=ubuntu-24.04",
+      "UID": "b5205d5882a9f269"
+     },
+     "Version": "7.0.0",
+     "Release": "1018.19~24.04.1",
+     "Arch": "amd64",
+     "SrcName": "linux-meta-aws-7.0",
+     "SrcVersion": "7.0.0",
+     "SrcRelease": "1018.19~24.04.1",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-image-7.0.0-1018-aws@7.0.0-1018.19~24.04.1"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-libc-dev@6.8.0-151.151",
+     "Name": "linux-libc-dev",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-libc-dev@6.8.0-151.151?arch=amd64&distro=ubuntu-24.04",
+      "UID": "c393dec68de085e7"
+     },
+     "Version": "6.8.0",
+     "Release": "151.151",
+     "Arch": "amd64",
+     "SrcName": "linux",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "151.151",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "Name": "linux-modules-6.8.0-1008-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "Version": "6.8.0",
+     "Release": "1008.8",
+     "Arch": "amd64",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1008.8",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-image-6.8.0-1008-aws@6.8.0-1008.8"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-modules-6.8.0-1069-aws@6.8.0-1069.74",
+     "Name": "linux-modules-6.8.0-1069-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "66afbc9790ea5de"
+     },
+     "Version": "6.8.0",
+     "Release": "1069.74",
+     "Arch": "amd64",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1069.74",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-image-6.8.0-1069-aws@6.8.0-1069.74"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-modules-7.0.0-1018-aws@7.0.0-1018.19~24.04.1",
+     "Name": "linux-modules-7.0.0-1018-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-7.0.0-1018-aws@7.0.0-1018.19~24.04.1?arch=amd64&distro=ubuntu-24.04",
+      "UID": "a2c986cef6372be9"
+     },
+     "Version": "7.0.0",
+     "Release": "1018.19~24.04.1",
+     "Arch": "amd64",
+     "SrcName": "linux-aws-7.0",
+     "SrcVersion": "7.0.0",
+     "SrcRelease": "1018.19~24.04.1",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-image-7.0.0-1018-aws@7.0.0-1018.19~24.04.1"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "Name": "linux-modules-extra-6.8.0-1008-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "Version": "6.8.0",
+     "Release": "1008.8",
+     "Arch": "amd64",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1008.8",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "DependsOn": [
+      "linux-modules-6.8.0-1008-aws@6.8.0-1008.8"
+     ],
+     "AnalyzedBy": "dpkg"
+    },
+    {
+     "ID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "Name": "linux-tools-6.8.0-1008-aws",
+     "Identifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "Version": "6.8.0",
+     "Release": "1008.8",
+     "Arch": "amd64",
+     "SrcName": "linux-aws",
+     "SrcVersion": "6.8.0",
+     "SrcRelease": "1008.8",
+     "Maintainer": "Ubuntu Kernel Team <kernel-team@lists.ubuntu.com>",
+     "Repository": {
+      "Class": "official"
+     },
+     "AnalyzedBy": "dpkg"
+    }
+   ],
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2024-26952",
+     "PkgID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "PkgName": "linux-aws-headers-6.8.0-1008",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: ksmbd: fix potencial out-of-bounds when buffer offset is invalid",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-35863",
+     "PkgID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "PkgName": "linux-aws-headers-6.8.0-1008",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: smb: client: fix potential UAF in is_valid_oplock_break()",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "PkgName": "linux-aws-headers-6.8.0-1008",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "PkgName": "linux-aws-headers-6.8.0-1008",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2020-12351",
+     "PkgID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "PkgName": "linux-aws-headers-6.8.0-1008",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net: bluetooth: type confusion while processing AMP packets",
+     "Severity": "HIGH",
+     "CVSS": {
+      "nvd": {
+       "V2Vector": "AV:A/AC:L/Au:N/C:P/I:P/A:P",
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V2Score": 5.8,
+       "V3Score": 8.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 8.8
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2023-52699",
+     "PkgID": "linux-aws-headers-6.8.0-1008@6.8.0-1008.8",
+     "PkgName": "linux-aws-headers-6.8.0-1008",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-aws-headers-6.8.0-1008@6.8.0-1008.8?arch=all&distro=ubuntu-24.04",
+      "UID": "4ab1d3bb37ce6363"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: sysv: don&#39;t call sb_bread() with pointers_lock held",
+     "Severity": "HIGH",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-26952",
+     "PkgID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-headers-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: ksmbd: fix potencial out-of-bounds when buffer offset is invalid",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-35863",
+     "PkgID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-headers-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: smb: client: fix potential UAF in is_valid_oplock_break()",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-headers-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-headers-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2020-12351",
+     "PkgID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-headers-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net: bluetooth: type confusion while processing AMP packets",
+     "Severity": "HIGH",
+     "CVSS": {
+      "nvd": {
+       "V2Vector": "AV:A/AC:L/Au:N/C:P/I:P/A:P",
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V2Score": 5.8,
+       "V3Score": 8.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 8.8
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2023-52699",
+     "PkgID": "linux-headers-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-headers-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "1ac93bdd31eba416"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: sysv: don&#39;t call sb_bread() with pointers_lock held",
+     "Severity": "HIGH",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-headers-6.8.0-1069-aws@6.8.0-1069.74",
+     "PkgName": "linux-headers-6.8.0-1069-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "ad2f16e079571d6b"
+     },
+     "InstalledVersion": "6.8.0-1069.74",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-headers-6.8.0-1069-aws@6.8.0-1069.74",
+     "PkgName": "linux-headers-6.8.0-1069-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-headers-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "ad2f16e079571d6b"
+     },
+     "InstalledVersion": "6.8.0-1069.74",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-26952",
+     "PkgID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: ksmbd: fix potencial out-of-bounds when buffer offset is invalid",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-35863",
+     "PkgID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: smb: client: fix potential UAF in is_valid_oplock_break()",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2020-12351",
+     "PkgID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net: bluetooth: type confusion while processing AMP packets",
+     "Severity": "HIGH",
+     "CVSS": {
+      "nvd": {
+       "V2Vector": "AV:A/AC:L/Au:N/C:P/I:P/A:P",
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V2Score": 5.8,
+       "V3Score": 8.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 8.8
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2023-52699",
+     "PkgID": "linux-modules-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "19cada953d4e24f8"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: sysv: don&#39;t call sb_bread() with pointers_lock held",
+     "Severity": "HIGH",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-modules-6.8.0-1069-aws@6.8.0-1069.74",
+     "PkgName": "linux-modules-6.8.0-1069-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "66afbc9790ea5de"
+     },
+     "InstalledVersion": "6.8.0-1069.74",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-modules-6.8.0-1069-aws@6.8.0-1069.74",
+     "PkgName": "linux-modules-6.8.0-1069-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-6.8.0-1069-aws@6.8.0-1069.74?arch=amd64&distro=ubuntu-24.04",
+      "UID": "66afbc9790ea5de"
+     },
+     "InstalledVersion": "6.8.0-1069.74",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-26952",
+     "PkgID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-extra-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: ksmbd: fix potencial out-of-bounds when buffer offset is invalid",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-35863",
+     "PkgID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-extra-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: smb: client: fix potential UAF in is_valid_oplock_break()",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-extra-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-extra-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2020-12351",
+     "PkgID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-extra-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net: bluetooth: type confusion while processing AMP packets",
+     "Severity": "HIGH",
+     "CVSS": {
+      "nvd": {
+       "V2Vector": "AV:A/AC:L/Au:N/C:P/I:P/A:P",
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V2Score": 5.8,
+       "V3Score": 8.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 8.8
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2023-52699",
+     "PkgID": "linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-modules-extra-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-modules-extra-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "423863dadc399adb"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: sysv: don&#39;t call sb_bread() with pointers_lock held",
+     "Severity": "HIGH",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-26952",
+     "PkgID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-tools-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: ksmbd: fix potencial out-of-bounds when buffer offset is invalid",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2024-35863",
+     "PkgID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-tools-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: smb: client: fix potential UAF in is_valid_oplock_break()",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "nvd": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2026-63825",
+     "PkgID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-tools-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: gcov: use atomic counter updates to fix concurrent access crashes",
+     "Severity": "CRITICAL"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-64523",
+     "PkgID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-tools-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1070.76",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net/handshake: Take a long-lived file reference at submit",
+     "Severity": "CRITICAL",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 7
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2020-12351",
+     "PkgID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-tools-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1009.9",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: net: bluetooth: type confusion while processing AMP packets",
+     "Severity": "HIGH",
+     "CVSS": {
+      "nvd": {
+       "V2Vector": "AV:A/AC:L/Au:N/C:P/I:P/A:P",
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V2Score": 5.8,
+       "V3Score": 8.8
+      },
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "V3Score": 8.8
+      }
+     }
+    },
+    {
+     "VulnerabilityID": "CVE-2023-52699",
+     "PkgID": "linux-tools-6.8.0-1008-aws@6.8.0-1008.8",
+     "PkgName": "linux-tools-6.8.0-1008-aws",
+     "PkgIdentifier": {
+      "PURL": "pkg:deb/ubuntu/linux-tools-6.8.0-1008-aws@6.8.0-1008.8?arch=amd64&distro=ubuntu-24.04",
+      "UID": "8e32ce0fd9f78594"
+     },
+     "InstalledVersion": "6.8.0-1008.8",
+     "FixedVersion": "6.8.0-1011.12",
+     "Status": "fixed",
+     "SeveritySource": "ubuntu",
+     "DataSource": {
+      "ID": "ubuntu",
+      "Name": "Ubuntu CVE Tracker",
+      "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+     },
+     "Title": "kernel: sysv: don&#39;t call sb_bread() with pointers_lock held",
+     "Severity": "HIGH",
+     "CVSS": {
+      "redhat": {
+       "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+       "V3Score": 5.5
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

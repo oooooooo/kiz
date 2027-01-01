@@ -1,0 +1,66 @@
+# Betterleaks: secret scan for kiz's own commits (`just dev leaks`, the pre-commit hook and CI).
+# (config/betterleaks.toml is a different one: it is for the apps that kiz scans.)
+# Built-in rules plus the secrets this project handles. .env is never committed (.gitignore).
+title = "kiz"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "teams-workflow-webhook"
+description = "Teams / Power Automate workflow URL (the sig= part is the secret)"
+regex = '''https://[a-z0-9.-]*(?:logic\.azure\.com|powerplatform\.com|api\.powerautomate\.com)[^\s"'<>]*sig=[A-Za-z0-9_%-]{20,}'''
+keywords = ["sig="]
+
+[[rules]]
+id = "slack-webhook-url"
+description = "Slack incoming webhook URL"
+regex = '''https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_-]{20,}'''
+keywords = ["hooks.slack.com"]
+
+[[rules]]
+id = "kiz-env-secret"
+description = "A kiz secret written as NAME=value outside .env"
+regex = '''(?:KIZ_[A-Z_]*(?:PASSWORD|SECRET|TOKEN)|TEAMS_[A-Z_]*URL|SLACK_[A-Z_]*URL)\s*=\s*["']?([A-Za-z0-9+/_%.:-]{16,})'''
+secretGroup = 1
+keywords = ["KIZ_", "TEAMS_", "SLACK_"]
+
+# Tests write made-up values on the reserved .invalid domain (RFC 2606), which can never be a real flow.
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''=\s*["']?https://example\.invalid/''']
+
+# Zabbix's documented default Admin password (in kiz's code and tests): public, not a secret.
+[[allowlists]]
+description = "Zabbix's default Admin password"
+regexTarget = "match"
+regexes = ['''(?i)password\s*=\s*["']zabbix["']''']
+
+# A test writes a made-up private key whose body is one letter, to see that ./dev refuses a spare private key
+# left on the PC (decisions 48.). Only that text in that file: a real key there is still found.
+[[allowlists]]
+description = "the one-letter private key of a test"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n-----END OPENSSH PRIVATE KEY-----''']
+paths = ['''^kiz-core/tests/test_dev_cli\.py$''']
+
+# The fingerprints of Zabbix's and Wazuh's public signing keys (versions.env pins them; the lines to the targets
+# carry them): published by the vendors, not secrets. Only these two values: any other hex value is still found.
+[[allowlists]]
+description = "Zabbix's and Wazuh's public signing key fingerprints"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''(?i)^(?:4C3D6F2CC75F5146754FC374D913219AB5333005|0DCFCA5547B19D2A6099506096B3EE5F29111145)$''']
+paths = ['''^(?:versions\.env|kiz-core/tests/test_kiz_cli\.py|kiz-core/tests/test_agent_repositories\.py)$''']
+
+# The fuzz inputs of the dashboard's share token (kiz-core/fuzz/corpus/access/, made by tests and by Atheris from
+# them): signed by no key, of the sample team kiz-sample. Their header is written with a space after each colon
+# ('{"alg": "RS256"', base64 "eyJhbGciOiAiUlMyNTYi"), which Cloudflare's tokens never have: a real token put
+# there is still found, as is any token elsewhere.
+[[allowlists]]
+description = "the unsigned sample tokens of the share token's fuzz inputs"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^eyJhbGciOiAiUlMyNTYi''']
+paths = ['''^kiz-core/fuzz/(?:corpus|crashes)/access/''']

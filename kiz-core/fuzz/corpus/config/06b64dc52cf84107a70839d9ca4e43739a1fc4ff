@@ -1,0 +1,12 @@
+#b----------
+[notify.channels.teams-sec]
+type = "ts_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#
+lang = "ja"
+#amecring wn.
+heartbeat_time = "17:00"
+
+# -----ÿÿ
+# •

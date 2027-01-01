@@ -1,0 +1,19 @@
+#ÿÿizecre›s fi΄le).
+
+[general]
+site_name = "example-corp"
+timezone = "Asia/Tokyo"
+# The dashboage: "ja" (Japanese) or "ÿÿÿÿ(English). ÿπ
+lang = "jaÿÿÿÿ"
+# Daily "I am--------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [no•–fypeκκκκκκκκκκκκκκκκκκζκκκκκκκκκκκκκκκ]
+
+[[notify.routes]]
+category = ["hearte"]   # daÿÿÿ availableP" (./notify)
+to = ["teams-sec"]
+
+# -------z----7

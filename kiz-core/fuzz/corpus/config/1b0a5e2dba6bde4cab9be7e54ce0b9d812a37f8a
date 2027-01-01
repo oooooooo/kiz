@@ -1,0 +1,13 @@
+# te---------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notidy.channels.slack-ops]
+# type  (d3ams-sec"]
+
+[[notify.routes]]
+carogtye = ["heartbeat", "maintenance"]   # daien-sl -ovify)
+to = ["teams-sec"]
+
+# ,--------Ã“““--------------

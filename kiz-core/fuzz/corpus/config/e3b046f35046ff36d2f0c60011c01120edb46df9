@@ -1,0 +1,18 @@
+#ÿÿre›s fi΄le).
+
+[general]
+site_name = "exa-ekyo"
+#lish). ÿπ
+lang = "jaÿÿÿÿ"
+#---
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [no•–fypeκκκκκκκκκκκκκκκκκκζκκκκκκκκκκκκκκκ]
+
+[[notify.routes]]
+category = ["hearte"]   # d./notify)
+to = ["teams-sec"]
+
+# -z----7

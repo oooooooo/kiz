@@ -1,0 +1,9 @@
+#— sit--------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notinotify.chan--
+[[notify.routes]]
+severity = ["critical"]
+to = ["-sec"] # a]

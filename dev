@@ -1,0 +1,784 @@
+#!/usr/bin/env bash
+# kiz — the developers' command. Users never need it: everything they do is ./kiz.
+#
+#   ./dev test                   unit tests (Python, with the real Betterleaks and Trivy; the dashboard's JavaScript, infra/), lint, secret scan, vulnerability scan
+#   ./dev ci [<branch>]          ./dev test on a fresh clone of the commit (instead of GitHub's CI): what only this
+#                                folder has (uncommitted changes, a stale main) cannot make it pass
+#   ./dev ci mac [<branch>]      on the Mac: ./dev's own tests under macOS's /bin/bash 3.2, on a fresh clone
+#   ./dev vulns                  vulnerabilities in kiz itself (on the dev EC2, or here if Docker is here)
+#   ./dev vulns --staged|--head  only kiz's files, as committed or pushed (the git hooks run it)
+#   ./dev leaks                  secret scan of every commit (Betterleaks, .betterleaks.toml)
+#   ./dev leaks --staged         the same for what is about to be committed (the pre-commit hook runs it)
+#   ./dev hooks                  install the git hooks (lefthook.yml): no commit or push with secrets
+#   ./dev outdated               newer stable releases than versions.env pins, the developers' tools too
+#                                (./kiz update --dry-run shows the same without them)
+#   ./dev fuzz [--all | --targets a,b] [--seconds N] [--keep]
+#                                Atheris over kiz-core's fuzz targets (kiz-core/fuzz/): by default the ones the
+#                                change since origin/main reaches (./dev weekly: since its last run); --keep adds
+#                                the inputs that reach new code to kiz-core/fuzz/corpus/, to commit
+#   ./dev mutate [kiz-core/kiz_core/<file>.py | [--slow] scripts/<file> | --base <ref>]   (no file: what changed
+#                                since origin/main, or <ref>; exit 3 when a change no test notices is left there)
+#                                mutmut over one file with the tests that import it, or universalmutator over one
+#                                bash script with the test functions that name it: the changes no test notices
+#   ./dev weekly                 the fuzz and mutation of what GitHub's main gained since the last weekly run, on a
+#                                fresh clone; what it finds goes to a GitHub issue (label weekly-check), the whole
+#                                report to ~/.local/state/kiz-dev/weekly/ (exit 3: a change no test notices; 1: a
+#                                target broke, it could not check, or the issue could not be filed)
+#   ./dev weekly install | uninstall   run ./dev weekly once a week here (a systemd user timer), or no more
+#
+#   ./dev ec2 start | stop       the development EC2 (stops itself every night at 21:00 JST; the first start
+#                                creates it after you type yes)
+#   ./dev ec2 status | ip        its state and public IP
+#   ./dev ec2 ssh                a shell on it
+#   ./dev ec2 tunnel             its dashboard on localhost:15490 (Zabbix :15491, Wazuh :15492)
+#   ./dev ec2 update             copy this checkout to it, then ./kiz update there (.env, config/kiz.toml and
+#                                vendor/ are not copied)
+#   ./dev ec2 allow-agent <ip> <name>   let one server's agents in (Wazuh and Zabbix)
+#
+#   ./dev lightsail deploy [--size 8|16|32] [--snapshots on|off]   the production kiz server (CDK in infra/)
+#   ./dev lightsail allow-ip list | add|remove ssh|agent <ip|me>   who may SSH in, whose agents may send
+set -euo pipefail
+unset CDPATH   # a "cd kiz-core" must not go to another kiz-core (./dev ci's clone versus this folder)
+# Runs on macOS's bash 3.2 too: no associative arrays, no ${var,,}, no mapfile.
+cd "$(dirname "$0")"
+# what ./dev makes, only its owner may write: a systemd user service (./dev weekly's timer) starts with umask 0002
+# (USERGROUPS_ENAB), and kiz's agent setup rightly refuses the group-writable root folders the tests then make
+umask 022
+
+usage() { echo "usage: ./dev $1" >&2; exit 2; }
+
+# ./dev ci's fuzz and mutation of the change, before each merge: off (docs/decisions.md 89., the user's choice,
+# 2026-12-29 and again for the public repository, 2027-01-01: they took about 60 of ./dev ci's 70 minutes). ./dev weekly
+# runs them once a week instead. 1 here runs them before each merge.
+ci_fuzz_and_mutation=""
+
+# Where ./dev weekly keeps the main it checked last, its reports, and the lock below
+state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/kiz-dev"; }
+
+# heavy_lock <command>: ./dev test, ci, fuzz, mutate and weekly run one at a time on this machine: each takes most of
+# it, and together tests time out that pass alone. It waits, saying so, and holds the lock until this process ends
+# (fd 9; what the checks leave running in the background gets no fd 9, so it does not hold the lock). What a command
+# that holds it runs does not wait for it (KIZ_DEV_LOCKED; the ./dev test of ./dev ci also by KIZ_DEV_CI: an earlier
+# commit's ./dev ci sets only that). Where there is no flock (macOS), nothing waits
+heavy_lock() {
+  [[ -z "${KIZ_DEV_LOCKED:-}${KIZ_DEV_CI:-}" ]] || return 0
+  command -v flock >/dev/null || return 0
+  mkdir -p "$(state_dir)"
+  exec 9>>"$(state_dir)/heavy.lock"
+  if ! flock -n 9; then
+    echo "$1: waiting until the ./dev test, ci, fuzz, mutate or weekly that runs on this machine ends (at once they overload it and tests time out)" >&2
+    flock 9
+  fi
+  export KIZ_DEV_LOCKED=1
+}
+
+# secret_file <path>: a file that holds secrets by its kind (keys, credentials, kiz's own .env), whatever
+# Betterleaks finds in it: a key in an unknown format, or a file too big to scan, is still a key.
+# Examples and public keys are not secrets.
+secret_file() {
+  local path base
+  # any case: macOS folders do not tell .ENV from .env (bash 3.2 has no ${x,,})
+  path="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  base="${path##*/}"
+  case "$base" in *.example | *.sample | *.template | *.pub) return 1 ;; esac
+  case "$base" in
+    .env | .env.* | id_rsa* | id_dsa* | id_ecdsa* | id_ed25519* | *.key | *.pem | *.p12 | *.pfx | *.jks | *.keystore | \
+      *.ppk | *.tfstate | *.tfstate.* | *.tfvars | credentials | .netrc | .npmrc | .pypirc | .pgpass | .htpasswd | \
+      .git-credentials | kubeconfig) return 0 ;;
+  esac
+  case "$path" in config/kiz.toml | .aws/* | */.aws/* | .docker/config.json | */.docker/config.json) return 0 ;; esac
+  return 1
+}
+
+# private_words <file...>: stop when the staged files hold the committer's own e-mail address (user.email)
+# or a word of `git config kiz.private` (a company's name, say). Both are read from git's settings, so the
+# repository never holds them; the words are not printed either (terminal logs, CI). Sets $found, or exits.
+private_words() {
+  local email word what files rc words=() listed
+  email="$(git config user.email || true)"
+  case "$email" in "" | *@users.noreply.github.com) email="" ;; esac
+  if [[ -n "$email" ]]; then words+=("$email"); fi
+  # exit 1 = no such setting; anything else (a broken config) must not pass as "no private words"
+  rc=0
+  listed="$(git config --get-all kiz.private)" || rc=$?
+  if (( rc > 1 )); then echo "dev leaks: stopped the commit: git could not read kiz.private (git config exited $rc)" >&2; exit 1; fi
+  # one word per line, as given (spaces kept, no file name expansion)
+  while IFS= read -r word; do
+    if [[ -n "$word" ]]; then words+=("$word"); fi
+  done <<< "$listed"
+  for word in ${words[@]+"${words[@]}"}; do
+    rc=0
+    files="$(git --literal-pathspecs grep --cached -l -i -F -e "$word" -- "$@")" || rc=$?
+    if (( rc > 1 )); then echo "dev leaks: stopped the commit: git grep failed (exit $rc)" >&2; exit 1; fi
+    [[ -n "$files" ]] || continue
+    if [[ "$word" == "$email" ]]; then what="your own e-mail address (git config user.email)"
+    else what="a word you listed as private (git config --get-all kiz.private)"; fi
+    echo "dev leaks: stopped the commit: these files hold $what:" >&2
+    while IFS= read -r f; do echo "  $f" >&2; found+="  $f"$'\n'; done <<< "$files"
+  done
+  if [[ -n "$found" ]]; then
+    echo "Remove it from them, or take them out of the commit (the files stay as they are), e.g.:" >&2
+    while IFS= read -r f; do [[ -n "$f" ]] && echo "  git restore --staged ${f#  }" >&2; done <<< "$found"
+    exit 1
+  fi
+}
+
+# leaks [--staged]: every commit (a push, ./dev test), or only what is about to be committed (pre-commit)
+leaks() {
+  local found="" f
+  local mode=(git)
+  if [[ "${1:-}" == --staged ]]; then
+    mode=(git --pre-commit --staged)
+    # what is added or changed (a removed secret file is what should happen). git's own failure first: the
+    # loop below reads it through a process substitution, which hides how git ended (0 or 1 = listed)
+    local rc=0
+    git diff --cached --quiet --diff-filter=ACMRT >/dev/null 2>&1 || rc=$?
+    if (( rc > 1 )); then
+      echo "dev leaks: stopped the commit: git could not list the staged files (git diff --cached exited $rc):" >&2
+      git diff --cached --quiet >/dev/null || true
+      exit 1
+    fi
+    local changed=()
+    while IFS= read -r -d '' f; do
+      changed+=("$f")
+      if secret_file "$f"; then found+="  $f"$'\n'; fi
+    done < <(git diff --cached --name-only -z --diff-filter=ACMRT)
+    if [[ -z "$found" && ${#changed[@]} -gt 0 ]]; then private_words "${changed[@]}"; fi
+    if [[ -n "$found" ]]; then
+      echo "dev leaks: stopped the commit: these files hold secrets by their kind (keys, credentials, .env):" >&2
+      printf '%s' "$found" >&2
+      echo "Take them out of the commit (the files stay as they are), e.g.:" >&2
+      while IFS= read -r f; do [[ -n "$f" ]] && echo "  git restore --staged ${f#  }" >&2; done <<< "$found"
+      echo "If one is really not a secret (a public certificate), name it *.example or ask the team first." >&2
+      exit 1
+    fi
+  fi
+  # this machine's betterleaks only at exactly the version versions.env pins (as ./dev vulns with trivy): another
+  # version may not take the same flags (2.0.3 has no --pre-commit) or find the same secrets
+  local pin have=""
+  pin="$(sed -n 's/^BETTERLEAKS_VERSION=//p' versions.env 2>/dev/null)" || pin=""
+  if command -v betterleaks >/dev/null; then have="$(betterleaks --version 2>/dev/null || true)"; have="${have##* }"; fi
+  if [[ -n "$pin" && "${have#v}" == "$pin" ]]; then
+    betterleaks "${mode[@]}" --config .betterleaks.toml --redact --no-banner .
+  elif command -v docker >/dev/null; then
+    # the image CI uses, at the version in versions.env; no network, the repo read-only
+    need_local_docker leaks
+    # by digest, as scripts/lib/betterleaks-image.sh checks it on kiz server (not sourced: ./dev runs from a
+    # checkout of only dev and versions.env in the tests, and the advice here is for this checkout)
+    local version image pinned lines
+    lines="$(grep -Ec '^[[:space:]]*(export[[:space:]]+)?BETTERLEAKS_IMAGE[[:space:]]*[=:]' versions.env)" || true
+    version="$(sed -n 's/^BETTERLEAKS_VERSION=//p' versions.env)"
+    image="$(sed -n 's/^BETTERLEAKS_IMAGE=//p' versions.env)"
+    pinned='^ghcr\.io/betterleaks/betterleaks:v([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}$'
+    if [[ "$lines" != 1 || ! "$image" =~ $pinned || "${BASH_REMATCH[1]}" != "$version" ]]; then
+      echo "dev leaks: BETTERLEAKS_IMAGE in versions.env must be one line, ghcr.io/betterleaks/betterleaks:v${version:-<BETTERLEAKS_VERSION>}@sha256:<digest>, but is ${image:-missing}, so nothing was scanned. Put this checkout's versions.env back (git checkout -- versions.env), or install Betterleaks on this machine." >&2
+      exit 1
+    fi
+    # git commit -a and git commit <file> stage into another index and name it in GIT_INDEX_FILE (relative to
+    # the top folder, or not): the container reads that one too, not the default one
+    local index=()
+    if [[ -n "${GIT_INDEX_FILE:-}" ]]; then
+      local file="$GIT_INDEX_FILE"
+      [[ "$file" == /* ]] || file="$PWD/$file"
+      index=(-v "$file:/kiz-index:ro" -e GIT_INDEX_FILE=/kiz-index)
+    fi
+    # The checkout at its own path, and git's folders where they are outside it, at theirs (read only): a worktree's
+    # or a --separate-git-dir checkout's .git is a file naming one, by an absolute or a relative path, which then
+    # resolves in the container as here. Not /repo: a relative path would point elsewhere from there.
+    local mounts=() d dirs=()
+    dirs+=("$(git rev-parse --path-format=absolute --git-common-dir)") || { echo "dev leaks: git could not find this checkout's git folder" >&2; exit 1; }
+    local all=("$PWD" "${dirs[@]}") c inside added=$'\n'
+    for d in "${all[@]}"; do
+      inside=""
+      for c in "${all[@]}"; do [[ "$d" != "$c"/* ]] || inside=1; done   # in another one: mounted with it
+      [[ -z "$inside" && "$added" != *$'\n'"$d"$'\n'* ]] || continue   # once each (a path may have spaces)
+      added+="$d"$'\n'
+      if [[ "$d" == *:* ]]; then
+        echo "dev leaks: stopped: Docker cannot mount $d (its path has a \":\", which docker run -v reads as a separator). Install Betterleaks on this machine (https://github.com/betterleaks/betterleaks; on macOS: brew install betterleaks), or use a folder without \":\"." >&2
+        exit 1
+      fi
+      mounts+=(-v "$d:$d:ro")
+    done
+    docker run --rm --network none --user "$(id -u):$(id -g)" "${mounts[@]}" ${index[@]+"${index[@]}"} -w "$PWD" \
+      "$image" "${mode[@]}" --config .betterleaks.toml --redact --no-banner "$PWD"
+  else
+    echo "betterleaks not found: brew install betterleaks (or https://github.com/betterleaks/betterleaks)" >&2
+    exit 1
+  fi
+}
+
+# Where Docker sends its commands, in Docker's own order: DOCKER_CONTEXT, DOCKER_HOST, the current context.
+# (`docker context inspect` with no name reads DOCKER_CONTEXT, else the current context.)
+docker_host() {
+  if [[ -z "${DOCKER_CONTEXT:-}" && -n "${DOCKER_HOST:-}" ]]; then echo "$DOCKER_HOST"; return; fi
+  docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null
+}
+
+# Stop unless Docker runs on this machine: elsewhere (production, say) a build or scan would send kiz's
+# code there, and a bind mount of $PWD would read that machine's folder instead of this checkout.
+need_local_docker() {
+  local host
+  host="$(docker_host || true)"
+  if [[ "$host" != unix://* ]]; then
+    echo "dev $1: stopped: Docker here sends its commands to another machine (${host:-unknown})." >&2
+    echo "  Use this machine's Docker (unset DOCKER_HOST DOCKER_CONTEXT; docker context use default), or ./dev ec2 start" >&2
+    exit 1
+  fi
+}
+
+# shell_check <file>...: shellcheck -x at exactly the version versions.env pins: this machine's when it is that
+# version, else the pinned image (Homebrew moved it to 0.12.0 on 2026-12-30, and its new rule stopped every ./dev ci)
+shell_check() {
+  local pin image have="" pinned lines
+  pin="$(sed -n 's/^SHELLCHECK_VERSION=//p' versions.env 2>/dev/null)" || pin=""
+  if command -v shellcheck >/dev/null; then have="$(shellcheck --version 2>/dev/null | sed -n 's/^version: //p')" || have=""; fi
+  if [[ -n "$pin" && "$have" == "$pin" ]]; then
+    shellcheck -x "$@"
+    return
+  fi
+  if ! command -v docker >/dev/null; then
+    echo "dev test: stopped: the shell scripts cannot be checked here (no Docker, and no shellcheck ${pin:-<SHELLCHECK_VERSION>})." >&2
+    echo "  Install Docker, or ShellCheck ${pin:-<SHELLCHECK_VERSION>} exactly (the version in versions.env), then try again." >&2
+    exit 1
+  fi
+  need_local_docker test
+  # by digest: a tag may be moved to another image
+  lines="$(grep -Ec '^[[:space:]]*(export[[:space:]]+)?SHELLCHECK_IMAGE[[:space:]]*[=:]' versions.env)" || true
+  image="$(sed -n 's/^SHELLCHECK_IMAGE=//p' versions.env)"
+  pinned='^koalaman/shellcheck:v([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}$'
+  if [[ "$lines" != 1 || ! "$image" =~ $pinned || "${BASH_REMATCH[1]}" != "$pin" ]]; then
+    echo "dev test: SHELLCHECK_IMAGE in versions.env must be one line, koalaman/shellcheck:v${pin:-<SHELLCHECK_VERSION>}@sha256:<digest>, but is ${image:-missing}, so the shell scripts were not checked. Put this checkout's versions.env back (git checkout -- versions.env), or install ShellCheck ${pin:-<SHELLCHECK_VERSION>} on this machine." >&2
+    exit 1
+  fi
+  # at /mnt: the image (no shell, no folders) did not see the checkout mounted at its own path
+  docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/mnt:ro" -w /mnt "$image" -x "$@"
+}
+
+# kiz's own code goes only to the dev EC2 or this machine, never to production (.kiz-server, KIZ_SERVER,
+# or a DOCKER_HOST / Docker context that points to another machine: the build and the scan would run there).
+# The tracked files, NUL-separated, without the ones deleted but not committed yet (tar would fail on them)
+tracked_files() {
+  local f
+  git ls-files -z | while IFS= LC_ALL=C read -r -d '' f; do
+    if [[ -e "$f" || -L "$f" ]]; then printf '%s\0' "$f"; fi
+  done
+}
+
+# zizmor (GitHub Actions workflows: ./kiz update runs what GitHub hands out) and Bandit (risky Python in
+# kiz-core), at the versions in versions.env. Run with uvx or pipx; without either the CI still runs them.
+lint_security() {
+  local run zizmor bandit
+  if command -v uvx >/dev/null; then run="uvx --quiet"
+  elif command -v pipx >/dev/null; then run="pipx run"
+  else
+    if [[ -n "${KIZ_DEV_CI:-}" ]]; then
+      echo "dev ci: failed: zizmor and Bandit cannot run here (neither uvx nor pipx). Install uv (https://docs.astral.sh/uv/), then run ./dev ci again." >&2
+      exit 1
+    fi
+    echo "dev test: zizmor and Bandit: skipped (neither uvx nor pipx here). ./dev ci runs them before a merge." >&2
+    return 0
+  fi
+  zizmor="$(sed -n 's/^ZIZMOR_VERSION=//p' versions.env)"
+  bandit="$(sed -n 's/^BANDIT_VERSION=//p' versions.env)"
+  [[ -n "$zizmor" && -n "$bandit" ]] || { echo "dev test: ZIZMOR_VERSION or BANDIT_VERSION is missing from versions.env" >&2; exit 1; }
+  if [[ -n "${KIZ_DEV_CI:-}" ]]; then
+    # online, as GitHub's CI ran it: known-vulnerable action versions, pinned commits not in the action's repository.
+    # The token reaches zizmor only, from gh's sign-in on this machine (the CI gave it its own token the same way)
+    local token
+    token="$(gh auth token 2>/dev/null)" && [[ -n "$token" ]] ||
+      { echo "dev ci: failed: zizmor asks GitHub about the workflows' actions, and gh is not signed in here: gh auth login, then run ./dev ci again." >&2; exit 1; }
+    # shellcheck disable=SC2086  # $run is two words on purpose
+    GH_TOKEN="$token" $run "zizmor==$zizmor" .github/workflows
+  else
+    # shellcheck disable=SC2086  # $run is two words on purpose
+    $run "zizmor==$zizmor" --offline .github/workflows
+  fi
+  # shellcheck disable=SC2086
+  $run "bandit==$bandit" -q -r kiz-core/kiz_core
+}
+
+# property_tests: kiz-core's property tests (kiz-core/pbt/, Hypothesis at versions.env's version, run with uv: kiz-core
+# itself stays on the standard library). In ./dev ci the examples are the same every run (kiz-core/pbt/__init__.py).
+# mutate_changes: ./dev ci's mutation of what changed since main. A change no test notices is listed for the PR's
+# report and is no failure (exit 3; the user's choice, 2026-12-25: some changes no test can notice); a file that
+# could not be checked fails it
+mutate_changes() {
+  local rc=0
+  if [[ -z "${KIZ_CI_BASE:-}" ]]; then
+    echo "dev ci: failed: no main to compare with, so what changed cannot be mutated. Run git fetch origin, then ./dev ci again." >&2
+    exit 1
+  fi
+  (cd kiz-core && env -u KIZ_DEV_CI KIZ_MUTATE_CACHE="${KIZ_CI_MUTATE_CACHE:-}" python3 -m mutation.run --base "$KIZ_CI_BASE") ||
+    rc=$?
+  if (( rc == 3 )); then
+    echo "dev ci: the changes listed above (--- survived, --- no test runs it) are not noticed by any test: say in the PR what each one means." >&2
+  elif (( rc != 0 )); then
+    exit "$rc"
+  fi
+}
+
+property_tests() {
+  local hypothesis
+  if ! command -v uv >/dev/null; then
+    if [[ -n "${KIZ_DEV_CI:-}" ]]; then
+      echo "dev ci: failed: the property tests (Hypothesis) cannot run here (no uv). Install uv (https://docs.astral.sh/uv/), then run ./dev ci again." >&2
+      exit 1
+    fi
+    echo "dev test: property tests (Hypothesis): skipped (no uv here). ./dev ci runs them before a merge." >&2
+    return 0
+  fi
+  hypothesis="$(sed -n 's/^HYPOTHESIS_VERSION=//p' versions.env)"
+  [[ -n "$hypothesis" ]] || { echo "dev test: HYPOTHESIS_VERSION is missing from versions.env" >&2; exit 1; }
+  (cd kiz-core && uv run --no-project --quiet --python 3.14 --with "hypothesis==$hypothesis" \
+    python -m unittest discover -s pbt -t .)
+}
+
+# vulns_files --staged|--head: Trivy on kiz's own files (dependencies, Dockerfile, compose) as they are about
+# to be committed (the index) or pushed (the last commit), for the git hooks. The images are ./dev test's.
+# Trivy here only at the version in versions.env (0.69.4-0.69.6 were tampered with), else its image.
+# kiz_trivy_exceptions: what Trivy leaves out of kiz's checks of its own files (here and ./kiz self-scan, which keeps
+# the same copy: kiz-core/tests/test_dev_cli.py), each with its file and its reason (Trivy's YAML ignore
+# file; its paths are relative to the folder scanned). Trivy 0.76.2 ignores a "# trivy:ignore:" line in a Dockerfile
+# for this rule (tried 2026-12-13), and a rule without paths would hold for every file.
+kiz_trivy_exceptions() {
+  cat <<'YAML'
+misconfigurations:
+  # the test target of kiz-core/tests/test_otel_agent_setup.py runs systemd as its first process, which must be root:
+  # it stands in for a target server where the line runs with sudo. Only the tests build it; kiz ships no such image.
+  - id: AVD-DS-0002
+    paths:
+      - "kiz-core/tests/fixtures/otel-target/Dockerfile"
+YAML
+}
+
+vulns_files() {
+  local version rc=0
+  local image
+  image="$(sed -n 's/^TRIVY_IMAGE=//p' versions.env)"
+  if [[ ! "$image" =~ ^aquasec/trivy:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ || "$image" =~ ^aquasec/trivy:0\.69\.[4-6]@ ]]; then
+    echo "dev vulns: TRIVY_IMAGE in versions.env is ${image:-missing}, not aquasec/trivy:<version>@sha256:<digest> (never 0.69.4-0.69.6)" >&2
+    exit 1
+  fi
+  version="${image#aquasec/trivy:}" version="${version%@*}"
+  # no trivy.yaml or .trivyignore from the checkout: a commit cannot add exceptions to the check of itself. The one
+  # exception is written here, below (kiz_trivy_exceptions), where changing it is a change to this check.
+  local args=(fs --quiet --scanners "vuln,misconfig" --severity "HIGH,CRITICAL" --ignore-unfixed --exit-code 1 --skip-dirs vendor
+              --config /dev/null)
+  local run=()
+  local have=""
+  if command -v trivy >/dev/null; then have="$(trivy --version 2>/dev/null || true)"; have="${have%%$'\n'*}"; fi
+  if [[ "$have" == "Version: $version" ]]; then   # exactly: 0.76.10 is not 0.76.1
+    run=(trivy)
+  elif command -v docker >/dev/null; then
+    need_local_docker vulns
+  else
+    echo "dev vulns: stopped: kiz's files cannot be checked for vulnerabilities here (no Docker, and no trivy $version)." >&2
+    echo "  Install Docker, or Trivy $version exactly (the version in versions.env), then try again." >&2
+    exit 1
+  fi
+  # global: the EXIT trap runs after this function's locals are gone
+  vulns_tmp="$(mktemp -d)"
+  trap 'rm -rf "$vulns_tmp"' EXIT
+  local tmp="$vulns_tmp"
+  mkdir "$tmp/src"
+  kiz_trivy_exceptions > "$tmp/exceptions.yaml"
+  if [[ "$1" == --staged ]]; then git checkout-index -a --ignore-skip-worktree-bits --prefix="$tmp/src/"
+  else   # not git archive: it leaves out the files .gitattributes marks export-ignore
+    GIT_INDEX_FILE="$tmp/index" git read-tree HEAD
+    GIT_INDEX_FILE="$tmp/index" git checkout-index -a --ignore-skip-worktree-bits --prefix="$tmp/src/"
+  fi
+  if (( ${#run[@]} )); then
+    (cd "$tmp/src" && "${run[@]}" "${args[@]}" --ignorefile "$tmp/exceptions.yaml" .) || rc=$?
+  else
+    docker run --rm -v "$tmp/src:/src:ro" -v "$tmp/exceptions.yaml:/kiz-exceptions.yaml:ro" -v kiz_trivy-cache:/root/.cache \
+      -w /src "$image" "${args[@]}" --ignorefile /kiz-exceptions.yaml . || rc=$?
+  fi
+  if (( rc != 0 )); then
+    echo "dev vulns: stopped: Trivy found HIGH or CRITICAL problems in kiz's files (above), or could not check them." >&2
+    echo "  Fix them (update the version), then check again: ./dev vulns $1" >&2
+    exit 1
+  fi
+}
+
+vulns() {
+  case "${1:-}" in --staged | --head) vulns_files "$1"; return ;; esac
+  local ec2=""
+  # ./dev ci scans the commit's own kiz-core here: the dev EC2 would build it from its own copy of kiz
+  [[ -n "${KIZ_DEV_CI:-}" ]] || ec2="$(scripts/dev-ec2.sh status 2>/dev/null || true)"   # no AWS access or no dev EC2: not running
+  if [[ "$ec2" == *running* ]]; then
+    tracked_files | COPYFILE_DISABLE=1 tar --no-xattrs --null -cf - -T - |
+      scripts/dev-ec2.sh ssh "cd ~/kiz && ./kiz self-scan"
+  elif command -v docker >/dev/null; then
+    need_local_docker vulns
+    tracked_files | COPYFILE_DISABLE=1 tar --no-xattrs --null -cf - -T - | ./kiz self-scan
+  elif [[ -n "${KIZ_DEV_CI:-}" ]]; then
+    echo "dev ci: failed: the vulnerability scan of kiz-core's image needs Docker on this machine, and there is none." >&2
+    exit 1
+  else
+    echo "dev vulns: skipped (no Docker here and the dev EC2 is not running: ./dev ec2 start). ./dev ci runs it before a merge." >&2
+  fi
+}
+
+# ci [mac] [<branch or commit>]: the checks on a fresh clone of the commit, removed afterwards. GitHub's CI did this
+# on every push (its cost stopped it); mac: its dev-on-macos job, ./dev under macOS's /bin/bash 3.2.
+ci() {
+  local mac="" ref="HEAD" commit bash="" version rc=0 base_ref="" r ci_base="" cache
+  # GitHub tokens exported here stay out of the branch's code, from the clone's checkout on (zizmor gets gh's).
+  # Not AWS's or the files in $HOME: the branch's code runs as the developer (TODO.md 7.: a sandbox)
+  unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+  if [[ "${1:-}" == mac ]]; then mac=1; shift; fi
+  [[ -z "${1:-}" ]] || ref="$1"
+  commit="$(git rev-parse --verify --quiet "$ref^{commit}")" ||
+    { echo "dev ci: '$ref' is not a branch or a commit of this repository" >&2; exit 1; }
+  if [[ -n "$mac" ]]; then
+    bash="${DEV_MAC_BASH:-/bin/bash}"
+    [[ "$bash" == /* ]] || { echo "dev ci mac: DEV_MAC_BASH must be a full path (it goes first in PATH): $bash" >&2; exit 1; }
+    version="$("$bash" --version 2>/dev/null)" || version=""
+    version="${version%%$'\n'*}"
+    [[ "$version" == *"version 3.2"* ]] ||
+      { echo "dev ci mac: this is for macOS: $bash is not bash 3.2 (${version:-not found}). Run it on the Mac." >&2; exit 1; }
+  fi
+  heavy_lock "dev ci"
+  # globals: the EXIT trap runs after the locals are gone
+  ci_short="$(git log -1 --format='%h %s' "$commit")"
+  ci_clone="" ended_with=""
+  trap 'ci_finish $?' EXIT
+  fresh_clone "$commit" "$ref" "dev ci"
+  # what the fuzzing and the mutation compare with: this folder's origin/main (GitHub's main as last fetched), else
+  # its main. In the clone, origin is this folder, so its origin/main would be this folder's main, which may hold the
+  # change itself
+  for r in refs/remotes/origin/main refs/heads/main; do
+    if git rev-parse --verify --quiet "$r^{commit}" >/dev/null; then base_ref="$r"; break; fi
+  done
+  if [[ -n "$base_ref" ]] && git -C "$ci_clone/kiz" fetch --quiet origin "+$base_ref:refs/kiz/ci-base" 9>&-; then
+    ci_base=refs/kiz/ci-base
+  fi
+  echo "dev ci: checking $ci_short on a fresh clone${mac:+ with $bash ($version)}"
+  if [[ -n "$mac" ]]; then
+    (cd "$ci_clone/kiz/kiz-core" && PATH="${bash%/*}:$PATH" python3 -m unittest tests.test_dev_cli 9>&-) || rc=$?
+  else
+    # mutmut's results kept in this folder (the clone goes): mutmut does not find again which tests run each function
+    cache="${KIZ_MUTATE_CACHE:-$PWD/mutants}"
+    (cd "$ci_clone/kiz" && KIZ_DEV_CI=1 KIZ_CI_BASE="$ci_base" KIZ_CI_MUTATE_CACHE="$cache" ./dev test 9>&-) || rc=$?
+  fi
+  ended_with="$rc"
+  exit "$rc"
+}
+
+# fresh_clone <commit> <ref> <command>: the commit checked out in $ci_clone/kiz, a new temporary folder (the caller's
+# EXIT trap removes it with clone_remove)
+fresh_clone() {
+  ci_clone="$(mktemp -d "${TMPDIR:-/tmp}/kiz-ci.XXXXXX")"
+  git clone --quiet --no-local --no-checkout "$PWD" "$ci_clone/kiz" 9>&-
+  # a clone brings branches and tags only: a commit another ref points to (a PR's) is fetched by its name
+  if ! git -C "$ci_clone/kiz" cat-file -e "$1^{commit}" 2>/dev/null; then
+    git -C "$ci_clone/kiz" fetch --quiet origin "$2" 9>&- ||
+      { echo "$3: could not bring $2 into the clone (git says why above)" >&2; exit 1; }
+  fi
+  git -C "$ci_clone/kiz" -c advice.detachedHead=false checkout --quiet "$1"
+}
+
+# clone_remove <command>: removes fresh_clone's folder; 1, saying how to remove it, when it cannot
+clone_remove() {
+  local q
+  if [[ -n "$ci_clone" ]] && ! rm -rf "$ci_clone" 2>/dev/null; then   # a test may leave a folder it made read only
+    q="$(printf '%q' "$ci_clone")"
+    printf '%s: failed: the clone could not be removed: chmod -R u+w %s && rm -rf %s (a test left something there)\n' \
+      "$1" "$q" "$q" >&2
+    return 1
+  fi
+}
+
+# cut_short <exit status>: whether something stopped ./dev ci or ./dev weekly (kill, Ctrl-C, systemd) before its end.
+# bash then runs the EXIT trap with the status of the last command that ended, often 0: the status alone would say it
+# passed (or, weekly's 3, that it checked everything). Only what they put in $ended_with at their end says that
+cut_short() { [[ -z "$ended_with" ]] && (( $1 == 0 || $1 == 3 )); }
+
+# ci_finish <exit status>: ci's EXIT trap, whatever stopped it (a check, a failed clone): removes the clone, then says
+# SUCCESS or FAILURE as the very last line, below the tools' own last words
+ci_finish() {
+  local rc="${ended_with:-$1}" why="see above"
+  if cut_short "$rc"; then rc=1 why="stopped before its end: not everything was checked"; fi
+  clone_remove "dev ci" || rc=1
+  if (( rc == 0 )); then
+    printf 'dev ci: SUCCESS: %s\n' "$ci_short"
+  else
+    printf 'dev ci: FAILURE: %s (%s)\n' "$ci_short" "$why" >&2
+  fi
+  exit "$rc"
+}
+
+# weekly: the fuzz targets what GitHub's main gained since the last weekly run reaches, and the mutation of its changed
+# functions and lines, on a fresh clone (docs/decisions.md 89.). Both run whatever the other finds; the report (all they
+# said) goes to the state folder, and what they found to a GitHub issue. The main checked is stored only when fuzz
+# passed, the mutation checked everything and what it found was filed: a week whose run broke, stopped or could not
+# file is checked again with the next one
+weekly() {
+  local state base head cache fuzz_rc=0 mutate_rc=0
+  case "$*" in
+    "") ;;
+    install) weekly_install; return ;;
+    uninstall) weekly_uninstall; return ;;
+    *) usage "weekly [install | uninstall]" ;;
+  esac
+  state="$(state_dir)"
+  heavy_lock "dev weekly"
+  git fetch --quiet origin 9>&- ||
+    { echo "dev weekly: git fetch origin failed (git says why above), so this week's main is not known: nothing was checked" >&2; exit 1; }
+  head="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+  if [[ -s "$state/weekly-base" ]]; then
+    base="$(cat "$state/weekly-base")"
+    if ! git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
+      echo "dev weekly: the main checked last ($base, in $state/weekly-base) is not in GitHub's main (was main rewritten?), so what changed since is not known: nothing was checked." >&2
+      # from main's history as it is now (not this folder's reflog of origin/main: it keeps the commits a rewrite replaced)
+      echo "  To start from main as it was a week ago, run this, then ./dev weekly again:" >&2
+      echo "  cd $(printf '%q' "$PWD") && git rev-list --first-parent -1 --before='7 days ago' origin/main > $(printf '%q' "$state/weekly-base")" >&2
+      exit 1
+    fi
+  else   # the first run: the week before, as the timer would have (main younger than a week: from its first commit),
+    # stored now: if this run breaks, the next starts there too, not a week later
+    base="$(git rev-list --first-parent -1 --before='7 days ago' "$head")"
+    [[ -n "$base" ]] || base="$(git rev-list --first-parent --max-parents=0 "$head")"
+    weekly_store "$base"
+  fi
+  if [[ "$base" == "$head" ]]; then
+    echo "dev weekly: nothing to check: GitHub's main has not changed since the last weekly run ($(git log -1 --format='%h %s' "$head"))"
+    return 0
+  fi
+  cache="${KIZ_MUTATE_CACHE:-$PWD/mutants}"   # mutmut's results of this folder: they make the next run quick
+  mkdir -p "$state/weekly"
+  # globals: the EXIT trap runs after the locals are gone
+  weekly_report="$state/weekly/$(date +%F)-${head:0:7}.txt"
+  ci_clone="" weekly_issue="" ended_with=""
+  trap 'weekly_finish $?' EXIT
+  { echo "dev weekly: fuzz and mutation of what GitHub's main gained since the last weekly run"
+    git log --first-parent --format='  %h %s' "$base..$head"
+    echo; } | tee "$weekly_report"
+  fresh_clone "$head" refs/remotes/origin/main "dev weekly"
+  git -C "$ci_clone/kiz" update-ref refs/kiz/weekly-base "$base"
+  # an input that breaks a target is kept by the report (the clone goes)
+  (cd "$ci_clone/kiz/kiz-core" && KIZ_FUZZ_CRASHES="$state/weekly" python3 -m fuzz.run --base refs/kiz/weekly-base 9>&-) 2>&1 |
+    tee -a "$weekly_report" || fuzz_rc=$?
+  (cd "$ci_clone/kiz/kiz-core" && KIZ_MUTATE_CACHE="$cache" python3 -m mutation.run --base refs/kiz/weekly-base 9>&-) 2>&1 |
+    tee -a "$weekly_report" || mutate_rc=$?
+  if (( fuzz_rc != 0 || mutate_rc != 0 )) && ! weekly_file "$base" "$head"; then
+    exit 1   # what it found is not filed: the next run checks (and files) this week again
+  fi
+  if (( fuzz_rc != 0 )) || (( mutate_rc != 0 && mutate_rc != 3 )); then exit 1; fi
+  clone_remove "dev weekly" || exit 1   # before the main is stored: a run that says it failed checks the week again
+  ci_clone=""
+  weekly_store "$head"
+  ended_with="$mutate_rc"
+  exit "$mutate_rc"
+}
+
+# weekly_file <base> <head>: one GitHub issue (label weekly-check) with what the run found, for a later conversation
+# to fix (docs/decisions.md 89.): the clone's mutation/weekly.py writes it from the report. 1, saying how to file it
+# by hand, when gh cannot (offline, not signed in)
+weekly_file() {
+  local body="${weekly_report%.txt}.issue.md" title q made=0
+  title="$(cd "$ci_clone/kiz/kiz-core" &&
+    python3 -m mutation.weekly "$weekly_report" "$fuzz_rc" "$mutate_rc" "$body" "$(date +%F)" "${1:0:7}" "${2:0:7}" 9>&-)" ||
+    made=$?
+  if (( made == 4 )); then   # nothing was checked: nothing in kiz to fix
+    echo "dev weekly: no issue: fuzz and mutation could not run here (above)" | tee -a "$weekly_report" >&2
+    return 0
+  elif (( made != 0 )); then
+    echo "dev weekly: the issue could not be written (above), so it was not filed" | tee -a "$weekly_report" >&2
+    return 1
+  fi
+  if gh label create weekly-check --force --color D93F0B \
+       --description "Found by ./dev weekly: fix it, or say why it needs no fix" 9>&- &&
+     weekly_issue="$(gh issue create --label weekly-check --title "$title" --body-file "$body" 9>&-)"; then
+    echo "dev weekly: filed $weekly_issue" | tee -a "$weekly_report"
+    return 0
+  fi
+  q="$(printf '%q' "$PWD")"
+  echo "dev weekly: the issue could not be filed (gh says why above). To file it by hand: cd $q && gh label create weekly-check --force && gh issue create --label weekly-check --title $(printf '%q' "$title") --body-file $(printf '%q' "$body")" |
+    tee -a "$weekly_report" >&2
+  return 1
+}
+
+# weekly_store <commit>: the main the next weekly run starts from, never a half-written one
+weekly_store() {
+  mkdir -p "$(state_dir)"
+  printf '%s\n' "$1" > "$(state_dir)/weekly-base.new"
+  mv -f "$(state_dir)/weekly-base.new" "$(state_dir)/weekly-base"
+}
+
+# weekly_finish <exit status>: weekly's EXIT trap: removes the clone, then says what the run found as the last line,
+# with the report
+weekly_finish() {
+  local rc="${ended_with:-$1}" why="a fuzz target broke, something could not be checked, or the issue could not be filed (above)"
+  if cut_short "$rc"; then rc=1 why="stopped before its end: not everything was checked"; fi
+  clone_remove "dev weekly" || rc=1
+  if (( rc == 0 )); then
+    echo "dev weekly: SUCCESS: no fuzz target broke, and a test notices every change of the week's code: $weekly_report" |
+      tee -a "$weekly_report"
+  elif (( rc == 3 )); then
+    echo "dev weekly: no test notices the changes listed above (--- survived, --- no test runs it): ${weekly_issue:+$weekly_issue, }$weekly_report" |
+      tee -a "$weekly_report"
+  else
+    echo "dev weekly: FAILURE: $why; the next run checks this week again: ${weekly_issue:+$weekly_issue, }$weekly_report" |
+      tee -a "$weekly_report" >&2
+  fi
+  exit "$rc"
+}
+
+# systemd_value <text>: the text as it stays inside a unit file's quotes ("%" would be a specifier)
+systemd_value() {
+  local v="${1//\\/\\\\}"
+  v="${v//\"/\\\"}"
+  printf '%s' "${v//%/%%}"
+}
+
+# weekly_install: a systemd user timer runs ./dev weekly from this folder every Monday at 00:00, or at the next start
+# when the PC was off then (Persistent), with this shell's PATH (the user's systemd has its own, without uv or pnpm)
+# and state folder (the lock ./dev ci of this shell takes)
+weekly_install() {
+  local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" common
+  common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+  if [[ "$common" != "$PWD/.git" ]]; then   # a worktree goes away (an agent's): the timer would run a folder no more
+    echo "dev weekly: install it from the main checkout, not from a worktree: cd $(printf '%q' "${common%/.git}") && ./dev weekly install" >&2
+    exit 1
+  fi
+  mkdir -p "$units"
+  cat > "$units/kiz-dev-weekly.service" <<UNIT
+[Unit]
+Description=kiz: fuzz and mutation of what main gained this week (./dev weekly)
+
+[Service]
+Type=oneshot
+WorkingDirectory=$(systemd_value "$PWD")
+ExecStart="$(systemd_value "$PWD/dev")" weekly
+Environment="PATH=$(systemd_value "$PATH")"
+Environment="XDG_STATE_HOME=$(systemd_value "${XDG_STATE_HOME:-$HOME/.local/state}")"
+SuccessExitStatus=3
+UNIT
+  cat > "$units/kiz-dev-weekly.timer" <<'UNIT'
+[Unit]
+Description=kiz: ./dev weekly once a week
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  if ! { systemctl --user daemon-reload && systemctl --user enable --now kiz-dev-weekly.timer; }; then
+    echo "dev weekly: the timer could not be started (systemctl says why above). Once fixed, run ./dev weekly install again." >&2
+    exit 1
+  fi
+  echo "dev weekly: ./dev weekly runs here every Monday at 00:00 (when the PC was off, at its next start). Reports: $(state_dir)/weekly/"
+  echo "  When it runs next: systemctl --user list-timers kiz-dev-weekly.timer"
+}
+
+weekly_uninstall() {
+  local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  systemctl --user disable --now kiz-dev-weekly.timer
+  rm -f "$units/kiz-dev-weekly.service" "$units/kiz-dev-weekly.timer"
+  systemctl --user daemon-reload
+  echo "dev weekly: the weekly run is stopped. The main it checked last and its reports stay in $(state_dir)"
+}
+
+# The git hooks in lefthook.yml: before a commit, the staged changes; before a push, every commit
+hooks() {
+  local dir old
+  command -v lefthook >/dev/null || {
+    echo "dev hooks: lefthook not found. Install it, then run ./dev hooks again:" >&2
+    echo "  brew install lefthook     (or https://lefthook.dev/installation/)" >&2
+    exit 1
+  }
+  dir="$(git rev-parse --git-path hooks)"
+  # the hook an earlier ./dev hooks wrote by hand: Lefthook would keep it as pre-commit.old and run it too
+  old="$dir/pre-commit"
+  # set aside, not deleted first: if lefthook cannot install (or Ctrl+C), nothing else would stop a commit
+  # with secrets. Until lefthook has installed, the hook set aside goes back over whatever is there (lefthook
+  # leaves a half-written hook as it is). The trap is set before the move, so no Ctrl+C falls in between.
+  # global: the EXIT trap runs after this function's locals are gone
+  hooks_aside=""
+  if [[ -f "$old" ]] && grep -q '(installed by ./dev hooks)' "$old"; then
+    hooks_aside="$old"
+  elif [[ ! -e "$old" && -f "$old.kiz-earlier" ]]; then
+    hooks_aside="$old"   # an interrupted run set it aside: the only hook there is
+  fi
+  trap 'if [[ -n "$hooks_aside" && -f "$hooks_aside.kiz-earlier" ]]; then mv -f "$hooks_aside.kiz-earlier" "$hooks_aside"; fi' EXIT
+  if [[ -n "$hooks_aside" && -f "$old" ]]; then mv -f "$old" "$old.kiz-earlier"; fi
+  if ! lefthook install; then
+    echo "dev hooks: stopped: lefthook install failed (above), so the earlier git hooks stay. Fix that, then run ./dev hooks again." >&2
+    exit 1
+  fi
+  hooks_aside=""
+  rm -f "$old.kiz-earlier"
+}
+
+unit_tests() {
+  if [[ -z "${KIZ_DEV_CI:-}" ]] && ! grep -qs lefthook "$(git rev-parse --git-path hooks)/pre-commit"; then   # not a clone's
+    echo "dev test: the git hooks that stop commits with secrets are not installed here: ./dev hooks" >&2
+  fi
+  # without ./dev ci's setting: the tests of ./dev run it as a developer would
+  # ./dev ci's settings stay out of the unit tests too (the tests of ./dev run ./dev ci themselves)
+  (cd kiz-core && env -u KIZ_DEV_CI -u KIZ_CI_BASE -u KIZ_CI_MUTATE_CACHE python3 -m tests.parallel)   # one process per test class (or test), several at once
+}
+
+# the checks of ./dev test after the unit tests
+other_checks() {
+  property_tests
+  if [[ -n "${KIZ_DEV_CI:-}" && -n "$ci_fuzz_and_mutation" ]]; then
+    # the fuzz targets the change reaches, a minute each (all of them when the fuzz tools changed): before a
+    # merge only (the user's choice, 2026-12-18). An input that breaks one is kept outside the clone, and said
+    if [[ -n "${KIZ_CI_BASE:-}" ]]; then
+      (cd kiz-core && env -u KIZ_DEV_CI python3 -m fuzz.run --base "$KIZ_CI_BASE")
+    else   # no main to compare with: every target, rather than none
+      (cd kiz-core && env -u KIZ_DEV_CI python3 -m fuzz.run --all)
+    fi
+    mutate_changes
+  fi
+  node --test kiz-core/tests/js/*.test.cjs
+  shell_check kiz dev scripts/*.sh scripts/lib/*.sh scripts/kiz-agent compose/kiz-agent-scan/scan.sh
+  lint_security
+  # infra's vitest (6.4 of ./dev ci's 16 minutes: Ubuntu containers) only when what it reads changed since main
+  # (the user's choice, 2026-12-30, A); without a main to compare with, as before
+  local vitest="pnpm exec vitest run" since=""
+  if [[ -n "${KIZ_DEV_CI:-}" && -n "${KIZ_CI_BASE:-}" ]] && since="$(git merge-base "$KIZ_CI_BASE" HEAD 2>/dev/null)" &&
+     [[ "$since" != "$(git rev-parse HEAD)" ]] &&   # main itself: nothing to compare with
+     git diff --quiet "$since" HEAD -- infra versions.env 2>/dev/null; then
+    echo "dev ci: infra/ and versions.env are as on main: infra's vitest skipped"
+    vitest=true
+  fi
+  (cd infra && { [[ -d node_modules ]] || pnpm install --frozen-lockfile; } &&
+    pnpm exec biome ci . && pnpm exec tsc --noEmit && $vitest &&
+    pnpm audit --audit-level high &&   # Trivy cannot read pnpm 12's two-document lockfile yet
+    CDK_DISABLE_CLI_TELEMETRY=true CDK_DEFAULT_REGION=ap-northeast-1 pnpm exec cdk synth --quiet)   # the app starts
+  leaks
+  vulns
+}
+
+case "${1:-}" in
+  "") sed -n '2,/^set -euo/p' dev | sed '$d; s/^# \{0,1\}//' ;;   # we are in the repo folder now (cd above)
+  # the unit tests keep the lock (fd 9): when only this shell is killed, they go on and nothing else may start
+  test) heavy_lock "dev test"; unit_tests; other_checks 9>&- ;;
+  ci) shift; ci "$@" ;;
+  weekly) shift; weekly "$@" ;;
+  # exec keeps the lock (fd 9) in python, which does not hand it on to what it starts
+  fuzz) shift; heavy_lock "dev fuzz"; cd kiz-core && exec python3 -m fuzz.run "$@" ;;
+  mutate) shift; heavy_lock "dev mutate"; cd kiz-core && exec python3 -m mutation.run "$@" ;;
+  vulns) shift; vulns "$@" ;;
+  leaks) shift; leaks "$@" ;;
+  hooks) hooks ;;
+  outdated)
+    rc=0
+    scripts/update-dry-run.sh --dev || rc=$?
+    [[ $rc -eq 10 ]] && rc=0   # 10: newer releases exist, which is what was asked
+    exit "$rc"
+    ;;
+  ec2)
+    case "${2:-}" in
+      start | stop | status | ip | ssh | tunnel | update | allow-agent) shift; exec scripts/dev-ec2.sh "$@" ;;
+      *) usage "ec2 start|stop|status|ip|ssh|tunnel|update|allow-agent" ;;
+    esac
+    ;;
+  lightsail) shift; exec scripts/dev-lightsail.sh "$@" ;;
+  *) usage "test|ci|weekly|vulns|leaks|hooks|outdated|ec2 …|lightsail …   (./dev alone lists them)" ;;
+esac
