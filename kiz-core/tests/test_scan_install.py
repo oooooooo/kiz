@@ -17,6 +17,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import termios
 import time
 import unittest
 import uuid
@@ -196,14 +197,15 @@ class Lab:
         p = subprocess.Popen([str(self.kiz / "kiz"), "scan", HOST], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL, text=True, env=self.env(KIZ_TTY=os.ttyname(slave), **env),
                              start_new_session=True)
-        shown, asked, end = b"", 0, time.time() + timeout
+        shown, asked, echoed, end = b"", 0, False, time.time() + timeout
         try:
             while p.poll() is None and time.time() < end:
                 ready, _, _ = select.select([master], [], [], 0.5)
                 if ready:
                     shown += os.read(master, 4096)
-                    if shown.count(b"password") > asked:
-                        asked = shown.count(b"password")
+                    if shown.count(b"sudo password of") > asked:
+                        asked = shown.count(b"sudo password of")
+                        echoed = echoed or bool(termios.tcgetattr(slave)[3] & termios.ECHO)
                         os.write(master, (typed + "\n").encode())
             out, err = p.communicate(timeout=max(1, end - time.time()))
         finally:
@@ -211,6 +213,8 @@ class Lab:
                 p.kill()
             os.close(master)
             os.close(slave)
+        if echoed:   # what is typed right after the question would show (GitHub's machine, 2027-01-01)
+            raise AssertionError("the terminal still echoed when it asked for the password")
         return subprocess.CompletedProcess(p.args, p.returncode, out, err), shown.decode(errors="replace"), asked
 
     def wait_active(self, seconds=120):
@@ -333,9 +337,13 @@ class ScanInstallsWithPasswordTest(unittest.TestCase):
         cls.addClassCleanup(cls.lab.close)   # also when setUpClass fails after this
 
     def test_a_wrong_password_changes_nothing_and_makes_no_key(self):
-        r, shown, asked = self.lab.scan_on_terminal("not-the-password")
+        # a slow PC: half a second passes between the question and the hidden read, and nothing typed then may show
+        slow = self.lab.kiz.parent / "slow-read.sh"
+        slow.write_text('read() { [[ "$2" == -s ]] && sleep 0.5; builtin read "$@"; }\n')
+        r, shown, asked = self.lab.scan_on_terminal("not-the-password", BASH_ENV=str(slow))
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(asked, 1)
+        self.assertNotIn("not-the-password", shown)
         self.assertIn(f"sudo on {HOST} did not take the password", r.stderr)
         self.assertIn(f"Nothing was changed on {HOST}", r.stderr)
         self.assertIn(f"./kiz scan {HOST}", r.stderr)

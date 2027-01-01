@@ -203,8 +203,10 @@ if [[ "$sudo_says" == asks ]]; then
   tty_open=1
   trap 'restore_tty' EXIT
   trap 'restore_tty; exit 130' INT TERM HUP
+  stty -echo <&5 2> /dev/null || true   # before the question: read -s hides only what is typed after it has started
   printf '%s' "sudo password of $user on $host (asked here on this PC; kiz gives it only to sudo on $host): " >&5
   IFS= read -r -s p <&5 || { printf '\n' >&5; stop "no password was typed, so nothing was changed on $host."; }
+  restore_tty
   printf '\n' >&5
 fi
 
