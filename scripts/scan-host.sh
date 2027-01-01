@@ -1156,6 +1156,9 @@ elif ! $local_scan; then
   if [[ "$(r 'systemctl is-active kiz-falco 2>/dev/null' || true)" != active ]]; then
     warn "no Falco on $host: what happens inside its containers and who reads its sensitive files (/etc/shadow) are not told."
     lacking+=(falco)
+  elif r 'cat /etc/systemd/system/kiz-falco.service 2>/dev/null' | grep '/var/log/kiz-falco/' >/dev/null; then
+    warn "Falco on $host writes its events to /var/log/kiz-falco, where kiz server no longer takes them from (on Ubuntu, other accounts than root may change that folder): run its line again."
+    lacking+=(falco)
   fi
   # CrowdSec (docs/decisions.md 83. and 84.): the same, after the Wazuh agent's line. CrowdSec's own Linux build is
   # for x86_64 only, so no line for another CPU type

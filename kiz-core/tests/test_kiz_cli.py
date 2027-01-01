@@ -1329,6 +1329,8 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
                                                '[[ "$*" == *"command -v sudo"* ]] && { echo "${TARGET_SUDO:-yes}"; exit 0; }\n'
                                                # what the CrowdSec line put on the target ($CROWDSEC_STAMP)
                                                '[[ "$*" == *kiz-crowdsec/kiz-stamp* ]] && { printf "%s" "${CROWDSEC_STAMP-}"; exit 0; }\n'
+                                               # the unit the Falco line wrote on the target ($FALCO_UNIT)
+                                               '[[ "$*" == *system/kiz-falco.service* ]] && { printf "%s" "${FALCO_UNIT-}"; exit 0; }\n'
                                                'exec bash -o pipefail -c "$c"\n')
         # whether the target reaches kiz server's agent ports (timeout 8 bash -c </dev/tcp/...): REACH=1 no
         (self.root / "bin" / "timeout").write_text('#!/usr/bin/env bash\nexit "${REACH:-0}"\n')
@@ -1822,6 +1824,15 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
     def test_a_server_with_falco_running_gets_no_falco_line(self):
         r = self.scan(agent="active", falco="active")
         self.assertNotIn("no Falco on", r.stderr)
+        self.assertNotIn("sudo env FALCO", r.stderr)
+
+    def test_a_falco_that_still_writes_in_var_log_gets_the_line_again(self):
+        unit = "Description=kiz: Falco (events to {}/events.json, sent to kiz server by the Wazuh agent)\n"
+        r = self.scan(agent="active", falco="active", FALCO_UNIT=unit.format("/var/log/kiz-falco"))
+        self.assertIn("Falco on batch01 writes its events to /var/log/kiz-falco, where kiz server no longer takes them from", r.stderr)
+        self.assertIn("sudo env FALCO_AGENT_NAME=batch01 ", r.stderr)
+        r = self.scan(agent="active", falco="active", FALCO_UNIT=unit.format("/var/lib/kiz-falco"))
+        self.assertNotIn("Falco on batch01", r.stderr)
         self.assertNotIn("sudo env FALCO", r.stderr)
 
     def test_a_server_whose_falco_stopped_gets_the_line_again(self):

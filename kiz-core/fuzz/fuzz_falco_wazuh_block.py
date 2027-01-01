@@ -17,7 +17,7 @@ SCRIPT = shell.REPO / "scripts" / "falco-agent-setup.sh"
 REACHES = ("scripts/falco-agent-setup.sh",)
 BLOCK = [b"<!-- kiz-falco: begin (written by scripts/falco-agent-setup.sh; replaced on every run) -->",
          b"<ossec_config>", b"  <localfile>", b"    <log_format>json</log_format>",
-         b"    <location>/var/log/kiz-falco/events.json</location>", b"  </localfile>", b"</ossec_config>",
+         b"    <location>/var/lib/kiz-falco/events.json</location>", b"  </localfile>", b"</ossec_config>",
          b"<!-- kiz-falco: end -->"]
 
 
