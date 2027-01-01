@@ -146,13 +146,13 @@ KIZ_WAZUH_WEB_PORT=15492
 - `cdk bootstrap` は要りません（`LegacyStackSynthesizer`。テンプレートが小さく、アセットが無いので、CLI が開発者の認証でそのまま送る。`BootstraplessSynthesizer` は bootstrap のロールを使うので使えない）。アカウントに S3 のバケットや管理者のロールを残しません。
 - インスタンスと固定 IP は、スタックを消しても残ります（Retain）。スタックには削除の保護を付けています。自動のスナップショット（毎日 03:00 JST、直近の 7 日分を残す）は標準で撮り、`--snapshots off` で止められます。料金は保存した分に 1 GB あたり月 0.05 USD です。
 - 許す IP の一覧は、PC のファイルではなく、CloudFormation のスタックのパラメータにあります。別の PC から `deploy` しても、許可は消えません。
-- SSH でログインできるのは、許した IP から、開発者の鍵と予備の鍵でだけです（このスタックが作ったインスタンスの場合。決めたことの 48 より前に作ったものには、起動スクリプトが効いていないので、`./dev lightsail` は作り直すよう断ります）。Lightsail の画面のブラウザの SSH、Lightsail の標準の鍵、パスワード、root では入れません（決めたことの 47、48）。PC の IP が変わったら、AWS の認証のある PC で `./dev lightsail allow-ip add ssh me` を実行します。開発者の鍵をなくしたら、README の「秘密の値の扱い」の手順で、予備の秘密鍵で入り、新しい鍵に替えます（新しい PC なら、先に AWS の認証のある PC で、その PC の IP を `./dev lightsail allow-ip add ssh <IP>` で許します）。予備の秘密鍵は、使ったら PC の外に戻します（`~/.ssh/kiz-backup` か、README の手順で戻した `~/.ssh/kiz-restore` が PC に残っていると、`./dev lightsail deploy` は新しく作るのを断ります）。両方の鍵をなくしたときに入り直す方法は、まだありません（TODO.md の 4.）。Lightsail の画面でスナップショットから作ったインスタンスは、このスタックの外にでき、固定 IP、ファイアウォール（Lightsail の標準は 22 番を誰にでも開ける）、`./dev lightsail allow-ip` が効きません。
-- ダッシュボードを見る人（README の「ダッシュボードを SSH で見せる」）の IP も、`./dev lightsail allow-ip add ssh <見る人の IP>` で足します。見る人の鍵は `kiz-view` にだけ置きます（決めたことの 48）。
+- SSH でログインできるのは、許した IP から、開発者の鍵と予備の鍵でだけです（このスタックが作ったインスタンスの場合。決めたことの 48 より前に作ったものには、起動スクリプトが効いていないので、`./dev lightsail` は作り直すよう断ります）。Lightsail の画面のブラウザの SSH、Lightsail の標準の鍵、パスワード、root では入れません（決めたことの 47、48）。PC の IP が変わったら、AWS の認証のある PC で `./dev lightsail allow-ip add ssh me` を実行します。開発者の鍵をなくしたら、[guide.md](guide.md) の「秘密の値の扱い」の手順で、予備の秘密鍵で入り、新しい鍵に替えます（新しい PC なら、先に AWS の認証のある PC で、その PC の IP を `./dev lightsail allow-ip add ssh <IP>` で許します）。予備の秘密鍵は、使ったら PC の外に戻します（`~/.ssh/kiz-backup` か、guide.md の手順で戻した `~/.ssh/kiz-restore` が PC に残っていると、`./dev lightsail deploy` は新しく作るのを断ります）。両方の鍵をなくしたときに入り直す方法は、まだありません（TODO.md の 4.）。Lightsail の画面でスナップショットから作ったインスタンスは、このスタックの外にでき、固定 IP、ファイアウォール（Lightsail の標準は 22 番を誰にでも開ける）、`./dev lightsail allow-ip` が効きません。
+- ダッシュボードを見る人（guide.md の「ダッシュボードを SSH で見せる」）の IP も、`./dev lightsail allow-ip add ssh <見る人の IP>` で足します。見る人の鍵は `kiz-view` にだけ置きます（決めたことの 48）。
 - CDK、Node.js（`infra/.node-version`）、pnpm（`packageManager`）の版は固定しています。pnpm は、出てから 14 日たっていない版を入れません（`infra/pnpm-workspace.yaml`）。
 
 ### 予備の鍵
 
-予備の鍵の作り方、置き場所（パスフレーズ付きで Bitwarden などに置き、Notion や Evernote には置かない）、使い方は、利用者と同じです（README の「[秘密の値の扱い](../README.md#秘密の値の扱い)」）。`./dev lightsail deploy` は、作るときに `~/.ssh/kiz-backup.pub` を `authorized_keys` に入れるので、README の「足す」手順は要りません。秘密鍵 `~/.ssh/kiz-backup` が PC に残っていると、作るのを断ります。
+予備の鍵の作り方、置き場所（パスフレーズ付きで Bitwarden などに置き、Notion や Evernote には置かない）、使い方は、利用者と同じです（guide.md の「[秘密の値の扱い](guide.md#秘密の値の扱い)」）。`./dev lightsail deploy` は、作るときに `~/.ssh/kiz-backup.pub` を `authorized_keys` に入れるので、guide.md の「足す」手順は要りません。秘密鍵 `~/.ssh/kiz-backup` が PC に残っていると、作るのを断ります。
 
 Mac で Docker を動かすときのコンテナ実行環境（商用でも無料のもの。開発者の `./dev` を macOS に対応するとき〈TODO.md の 4.〉のためのメモ）：
 
@@ -247,4 +247,4 @@ Wazuh（alerts.json）→ wazuh-forward（読み取り専用）→ Zabbix「KIZ 
 
 ## 貢献
 
-貢献（プルリクエスト）は AGPL-3.0-or-later で受け付けます。CLA はありません。著作権は書いた人に残ります。新しいソフトやデータを使うときは、README の「ライセンス」の表に足します。
+貢献（プルリクエスト）は AGPL-3.0-or-later で受け付けます。CLA はありません。著作権は書いた人に残ります。新しいソフトやデータを使うときは、[licenses.md](licenses.md) の表に足します。
