@@ -3,6 +3,7 @@ the key came, no Enter is needed, and the key itself never shows."""
 import base64
 import os
 import select
+import signal
 import subprocess
 import tempfile
 import termios
@@ -30,6 +31,8 @@ class Asked:
         self.out = tempfile.TemporaryFile()
         self.p = subprocess.Popen(["bash", "-c", f'source "$1"; {ask}', "-", str(REPO / "scripts" / script)],
                                   stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.tty, start_new_session=True,
+                                  # a test run in the background (&) starts with Ctrl-C ignored: bash could not trap it
+                                  preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
                                   env={"PATH": os.environ["PATH"], "KIZ_TTY": os.ttyname(self.tty),
                                        "OTEL_HOSTNAME": "app01"})
         self.shown = ""
@@ -80,6 +83,15 @@ class KeyPasteTest(unittest.TestCase):
                 self.assertNotIn(key[:12], a.shown)
                 self.assertEqual(termios.tcgetattr(a.tty), a.before)   # the terminal as it was
 
+    def test_it_waits_for_a_key_that_is_not_pasted_yet(self):
+        for script, ask, key, prompt in ASKS:
+            with self.subTest(script=script):
+                a = self.asked(script, ask, prompt)
+                time.sleep(2.5)   # the user copies it on the PC first: longer than one wait
+                a.type(key)
+                self.assertEqual(a.key(), key)
+                self.assertNotIn("only part of a key", a.shown)
+
     def test_enter_after_the_key_works_too(self):
         for script, ask, key, prompt in ASKS:
             with self.subTest(script=script):
@@ -126,7 +138,7 @@ class KeyPasteTest(unittest.TestCase):
         for script, ask, key, prompt in ASKS:
             with self.subTest(script=script):
                 a = self.asked(script, ask, prompt)
-                os.killpg(a.p.pid, 2)   # what the terminal does on Ctrl-C
+                os.killpg(a.p.pid, signal.SIGINT)   # what the terminal does on Ctrl-C
                 a.key()
                 self.assertNotEqual(a.p.returncode, 0)
                 self.assertEqual(termios.tcgetattr(a.tty), a.before)

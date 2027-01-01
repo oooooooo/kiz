@@ -423,7 +423,9 @@ kiz_read_key() (
   printf '%s' "$2" >&2
   while :; do
     rc=0
-    IFS= read -r -s -n 1 ${got:+-t 1} c <&7 || rc=$?
+    # a second at a time, before the paste too: bash leaves a Ctrl-C that comes just before read waits until read ends
+    IFS= read -r -s -n 1 -t 1 c <&7 || rc=$?
+    if (( rc > 128 )) && [[ -z "$got" ]]; then continue; fi
     if (( rc > 128 )); then   # a second with nothing more
       if "$3" "${key//[[:space:]]/}"; then break; fi
       if [[ -z "$said" ]]; then
