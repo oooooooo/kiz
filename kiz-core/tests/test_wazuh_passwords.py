@@ -382,12 +382,13 @@ class KizRulesTest(unittest.TestCase):
         # 2026-12-16; alerts.json shows the bare path). Wazuh's pcre2 is Perl's; Python's re reads this one the same
         _, body = self.rule(100510)
         loc = re.search(r'<location type="pcre2">(.*?)</location>', body)[1]
-        ok = ["(app01) any->/var/log/kiz-falco/events.json", "(web-02.example.jp) any->/var/log/kiz-falco/events.json"]
-        bad = ["/var/log/kiz-falco/events.json",                       # the manager's own file, not an agent's
-               "(app01) any->/var/log/kiz-falco/events.json.1",          # another file
-               "(app01) any->/tmp/x->/var/log/kiz-falco/events.json",
-               "(app01) any->/var/log/kiz-falco/eventsXjson",
-               "(app 01) any->/var/log/kiz-falco/events.json"]
+        ok = ["(app01) any->/var/lib/kiz-falco/events.json", "(web-02.example.jp) any->/var/lib/kiz-falco/events.json"]
+        bad = ["/var/lib/kiz-falco/events.json",                       # the manager's own file, not an agent's
+               "(app01) any->/var/lib/kiz-falco/events.json.1",          # another file
+               "(app01) any->/tmp/x->/var/lib/kiz-falco/events.json",
+               "(app01) any->/var/lib/kiz-falco/eventsXjson",
+               "(app01) any->/var/log/kiz-falco/events.json",   # where it was: Ubuntu's syslog group may write in /var/log
+               "(app 01) any->/var/lib/kiz-falco/events.json"]
         for x in ok:
             self.assertTrue(re.search(loc, x), x)
         for x in bad:
@@ -424,7 +425,7 @@ class KizRulesTest(unittest.TestCase):
         ok = ["(app01) any->/var/lib/kiz-crowdsec/alerts/alerts.json", "(web-02.example.jp) any->/var/lib/kiz-crowdsec/alerts/alerts.json"]
         bad = ["/var/lib/kiz-crowdsec/alerts/alerts.json", "(app01) any->/var/lib/kiz-crowdsec/alerts/alerts.json.1",
                "(app01) any->/tmp/x->/var/lib/kiz-crowdsec/alerts/alerts.json", "(app01) any->/var/lib/kiz-crowdsec/alerts/alertsXjson",
-               "(app01) any->/var/log/kiz-falco/events.json", "(app 01) any->/var/lib/kiz-crowdsec/alerts/alerts.json"]
+               "(app01) any->/var/lib/kiz-falco/events.json", "(app 01) any->/var/lib/kiz-crowdsec/alerts/alerts.json"]
         for x in ok:
             self.assertTrue(re.search(loc, x), x)
         for x in bad:

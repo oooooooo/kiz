@@ -44,10 +44,14 @@ def extensions(folder: Path | None = None) -> list[str]:
     problems = []
     for path in sorted(folder.glob("*.so")):
         name = path.name.split(".", 1)[0]
+        if name in sys.modules:
+            continue
         try:
             spec = importlib.util.spec_from_file_location(
                 name, path, loader=importlib.machinery.ExtensionFileLoader(name, str(path)))
-            spec.loader.exec_module(importlib.util.module_from_spec(spec))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            sys.modules[name] = module   # _curses_panel imports _curses, which loads only once per process
         except Exception as e:   # noqa: BLE001
             problems.append(f"Python extension {name} does not load ({path}): {e}")
     return problems

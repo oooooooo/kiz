@@ -24,8 +24,7 @@ class Server(target_line.Server):
 
     def __init__(self, cleanup, script: str):
         super().__init__(cleanup, script,
-                         {"KIZ_FALCO_OPT": "opt/kiz-falco", "KIZ_FALCO_LOG": "varlog/kiz-falco",
-                          "KIZ_FALCO_EVENTS": "varlog/kiz-falco/events.json",
+                         {"KIZ_FALCO_OPT": "opt/kiz-falco", "KIZ_FALCO_EVENTS": "varlib/kiz-falco/events.json",
                           "KIZ_FALCO_UNIT": "systemd/kiz-falco.service", "KIZ_FALCO_ROTATE": "logrotate.d/kiz-falco",
                           "KIZ_FALCO_ROTATE_SERVICE": "systemd/kiz-falco-rotate.service",
                           "KIZ_FALCO_ROTATE_TIMER": "systemd/kiz-falco-rotate.timer",
@@ -36,12 +35,11 @@ class Server(target_line.Server):
                           "FALCO_SHA256_LINUX_X64": "0123456789abcdef" * 4, "FALCO_SHA256_LINUX_ARM64": "f" * 64,
                           "FALCO_INCUBATING_RULES_SHA256": "a" * 64, "FALCO_SANDBOX_RULES_SHA256": "b" * 64})
         p = self.paths
-        self.opt, self.log, self.events, self.state = (p["KIZ_FALCO_OPT"], p["KIZ_FALCO_LOG"], p["KIZ_FALCO_EVENTS"],
-                                                      p["KIZ_FALCO_STATE"])
+        self.opt, self.events, self.state = p["KIZ_FALCO_OPT"], p["KIZ_FALCO_EVENTS"], p["KIZ_FALCO_STATE"]
         self.unit, self.conf, self.btf = p["KIZ_FALCO_UNIT"], p["KIZ_WAZUH_CONF"], p["KIZ_FALCO_BTF"]
         self.files = [p[n] for n in ("KIZ_FALCO_UNIT", "KIZ_FALCO_ROTATE", "KIZ_FALCO_ROTATE_SERVICE",
                                      "KIZ_FALCO_ROTATE_TIMER")]
-        for d in ("opt", "varlog", "varlib", "systemd", "logrotate.d", "btf"):
+        for d in ("opt", "varlib", "systemd", "logrotate.d", "btf"):
             (self.root / d).mkdir()
         self.btf.write_text("")
         self.conf.write_text("<ossec_config>\n</ossec_config>\n")
@@ -60,7 +58,7 @@ class FalcoPathsTest(unittest.TestCase):
 
     def setUp(self):
         script = REPO / "scripts" / "falco-agent-setup.sh"
-        names = ("KIZ_FALCO_OPT", "KIZ_FALCO_LOG", "KIZ_FALCO_EVENTS", "KIZ_FALCO_UNIT", "KIZ_FALCO_ROTATE",
+        names = ("KIZ_FALCO_OPT", "KIZ_FALCO_EVENTS", "KIZ_FALCO_UNIT", "KIZ_FALCO_ROTATE",
                  "KIZ_FALCO_ROTATE_SERVICE", "KIZ_FALCO_ROTATE_TIMER", "KIZ_FALCO_STATE", "KIZ_FALCO_LOCK",
                  "KIZ_FALCO_BTF", "KIZ_WAZUH_CONF")
         r = subprocess.run(["bash", "-c", f'source "$1"; printf "%s\\n" {" ".join("$" + n for n in names)}', "-",
@@ -71,8 +69,9 @@ class FalcoPathsTest(unittest.TestCase):
         rules = (REPO / "compose/wazuh-manager/kiz_rules.xml").read_text()
         where = re.search(r'<location type="pcre2">(.*kiz-falco.*)</location>', rules).group(1)
         self.assertRegex(f"(app01) any->{self.p['KIZ_FALCO_EVENTS']}", where)
-        self.assertEqual(self.p["KIZ_FALCO_EVENTS"], f"{self.p['KIZ_FALCO_LOG']}/events.json")
-        self.assertEqual(self.p["KIZ_FALCO_LOG"], "/var/log/kiz-falco")
+        # in a folder of root's alone, in one only root may write in (/var/log: Ubuntu's syslog group may, and could
+        # put another folder in its place)
+        self.assertEqual(self.p["KIZ_FALCO_EVENTS"], f"{self.p['KIZ_FALCO_STATE']}/events.json")
 
     def test_the_units_are_where_systemd_reads_them_by_the_names_the_line_starts(self):
         p = self.p
@@ -168,11 +167,11 @@ class ThisServerTest(unittest.TestCase):
                       "changed here", r.stderr)
 
     def test_an_unsafe_folder_stops_before_anything_is_downloaded(self):
-        self.server.log.mkdir()
-        self.server.log.chmod(0o777)
+        self.server.state.mkdir()
+        self.server.state.chmod(0o777)
         r = self.server.run("kiz_falco_here_ok")
         self.assertEqual(r.returncode, 1)
-        self.assertIn(f"{self.server.log} is ", r.stderr)
+        self.assertIn(f"{self.server.state} is ", r.stderr)
 
     def test_marks_kiz_does_not_know_in_ossec_conf_stop(self):
         for text, said in (("<!-- kiz-falco: begin x -->\n", "has 1 begin and 0 end marks of kiz-falco's block, not one pair"),
@@ -205,7 +204,7 @@ class FalcoFoldersTest(unittest.TestCase):
 
     def folders(self):
         s = self.server
-        return (s.opt.parent, s.log, s.state, s.opt, Path(f"{s.opt}.old"))
+        return (s.opt.parent, s.state.parent, s.state, s.opt, Path(f"{s.opt}.old"))
 
     def test_folders_and_files_that_are_root_s_alone_go_on(self):
         for d in self.folders():
@@ -217,6 +216,7 @@ class FalcoFoldersTest(unittest.TestCase):
 
     def test_none_of_them_yet_goes_on(self):
         self.server.opt.parent.rmdir()   # not even /opt
+        self.server.state.parent.rmdir()
         self.check()
 
     def test_a_link_or_a_file_where_a_folder_goes_stops(self):
@@ -233,7 +233,7 @@ class FalcoFoldersTest(unittest.TestCase):
                         d.write_text("")
                     self.check(f"{d} is not a folder (a link or a file)")
                     d.unlink()
-                    if d == self.server.opt.parent:
+                    if d in (self.server.opt.parent, self.server.state.parent):
                         d.mkdir()
 
     def test_a_folder_others_may_write_in_stops(self):
@@ -250,8 +250,7 @@ class FalcoFoldersTest(unittest.TestCase):
     def test_a_folder_of_another_account_stops(self):
         # the system's own folders are nobody's in the user namespace: another account's
         for name, path, said in (("KIZ_FALCO_OPT", "/usr/share/kiz-falco", "/usr/share is nobody:"),
-                                 ("KIZ_FALCO_LOG", "/usr/share", "/usr/share is nobody:"),
-                                 ("KIZ_FALCO_STATE", "/usr/share", "/usr/share is nobody:")):
+                                 ("KIZ_FALCO_STATE", "/usr/share/kiz-falco", "/usr/share is nobody:")):
             with self.subTest(name=name):
                 r = self.server.run(f"{name}={path} kiz_falco_paths_ok")
                 self.assertEqual(r.returncode, 1)
@@ -615,7 +614,6 @@ class UnitAndRotationTest(unittest.TestCase):
             self.assertIn(want, timer)
         for f in self.server.files[1:]:
             self.assertEqual(f.stat().st_mode & 0o777, 0o644, f)
-        self.assertEqual(self.server.state.stat().st_mode & 0o777, 0o700)
 
 
 if __name__ == "__main__":

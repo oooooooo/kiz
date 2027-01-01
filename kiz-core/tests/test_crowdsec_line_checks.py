@@ -348,14 +348,15 @@ class CrowdSecFoldersTest(unittest.TestCase):
 
     def test_crowdsec_s_own_folders_may_be_its_own(self):
         # nobody stands in for kiz-crowdsec: its database and alerts folders may be its, the others not
+        # (/usr/lib: on GitHub's machines anyone may write in /usr/share)
         for name in ("KIZ_CS_LOG", "KIZ_CS_STATE"):
             with self.subTest(name=name):
                 self.server.fake("id", '[[ "$*" == "-u kiz-crowdsec" ]] && echo 65534 && exit 0; exit 1')
-                self.assertEqual(self.server.run(f"{name}=/usr/share kiz_cs_paths_ok").returncode, 0)
+                self.assertEqual(self.server.run(f"{name}=/usr/lib kiz_cs_paths_ok").returncode, 0)
                 self.server.fake("id", '[[ "$*" == "-u kiz-crowdsec" ]] && echo 1234 && exit 0; exit 1')
-                self.assertEqual(self.server.run(f"{name}=/usr/share kiz_cs_paths_ok").returncode, 1)
+                self.assertEqual(self.server.run(f"{name}=/usr/lib kiz_cs_paths_ok").returncode, 1)
         self.server.fake("id", '[[ "$*" == "-u kiz-crowdsec" ]] && echo 65534 && exit 0; exit 1')
-        self.assertEqual(self.server.run("KIZ_CS_OPT=/usr/share kiz_cs_paths_ok").returncode, 1)
+        self.assertEqual(self.server.run("KIZ_CS_OPT=/usr/lib kiz_cs_paths_ok").returncode, 1)
 
     def test_the_unit_must_be_a_plain_file_of_root_s_with_one_name(self):
         self.server.unit.write_text("")

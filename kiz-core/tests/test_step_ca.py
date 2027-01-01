@@ -423,6 +423,7 @@ class StepCaSetupTest(unittest.TestCase):
         the root's key goes and the CA refuses kiz's own names."""
         old = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, old, True)
+        old.chmod(0o755)   # the CA's user (1000) is not always the one who runs the tests
         shutil.copy(FIRST_CA / "start.sh", old / "start.sh")
         (old / "token.sh").write_text((CA_DIR / "token.sh").read_text())
         docker("run", "-d", "--name", self.name, "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--cap-add",

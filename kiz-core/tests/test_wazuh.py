@@ -757,7 +757,7 @@ class SpoolTest(unittest.TestCase):
         # a taken-over target chooses the JSON: json.loads raises RecursionError, which would stop the forwarder on
         # the same line at every restart, and every Wazuh alert with it
         deep = '{"timestamp":"2026-11-16T01:00:00.000+0000","id":"9.9","rule":{"level":3,"id":"100500",' \
-               '"groups":["kiz_agent"]},"agent":{"id":"005","name":"kiz-server"},"data":' + "[" * 100000 + "]" * 100000 + "}"
+               '"groups":["kiz_agent"]},"agent":{"id":"005","name":"kiz-server"},"data":' + "[" * 10**6 + "]" * 10**6 + "}"   # 10**5 parses where the stack is 16 MB
         items = self.spool.feed([deep, kiz_line(DONE)])
         self.assertEqual(items, [])
         self.assertEqual([r["data"] for r in self.stored()], [DONE])

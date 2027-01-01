@@ -10,7 +10,7 @@
   Each rule has one group: Filebeat (kiz-filebeat-drop.sh) and wazuh-forward match "groups":["kiz_agent"] exactly.
 
   100510: Falco's events on a target (scripts/falco-agent-setup.sh): a JSON line per event, which the Wazuh agent
-  reads from /var/log/kiz-falco/events.json (a file only root writes). Only that whole path: another log with the same
+  reads from /var/lib/kiz-falco/events.json (a file only root writes). Only that whole path: another log with the same
   shape is no Falco event. Level 10 (High: a card, and a message): kiz turns on only the rules whose scenes it wants
   told (docs/decisions.md 83.). Checked on the dev EC2's manager 4.14 on 2026-12-16 with Falco 0.45.2.
 
@@ -42,7 +42,7 @@
     <decoded_as>json</decoded_as>
     <field name="source">^syscall$</field>
     <field name="rule">^User mgmt binaries$|^Write below etc$|^Adding ssh keys to authorized_keys$|^Terminal shell in container$|^Read sensitive file untrusted$|^Launch Ingress Remote File Copy Tools in Container$</field>
-    <location type="pcre2">^\([A-Za-z0-9._-]+\) any->/var/log/kiz-falco/events\.json$</location>
+    <location type="pcre2">^\([A-Za-z0-9._-]+\) any->/var/lib/kiz-falco/events\.json$</location>
     <description>kiz: Falco: $(rule)</description>
   </rule>
 </group>
