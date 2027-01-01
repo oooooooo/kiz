@@ -10,6 +10,8 @@
 | 道具 | どこで | 役目 |
 | --- | --- | --- |
 | Wazuh | kiz server、対象サーバ | 侵入検知、ファイルの監視、rootkit の検査、CIS の基準の検査 |
+| Falco | 対象サーバ | 実行時の侵入の疑い：コンテナの中のシェル、`/etc/shadow` の読み取り、`/etc` への書き込みなど、kiz が選んだ 6 つの規則だけ（[decisions.md](decisions.md) の 83.） |
+| CrowdSec | 対象サーバ（x86_64） | SSH のパスワードの総当たりと、Web のサーバへの探り。見つけるだけで、ブロック（bouncer）はしない。攻撃元の情報を CrowdSec の中央の API に送らない（[decisions.md](decisions.md) の 83. と 84.） |
 | Trivy | kiz server | 脆弱性、Docker の設定の不備 |
 | Betterleaks | kiz server、CI、開発の PC（コミットとプッシュの前。Lefthook） | 秘密の値 |
 | zizmor | CI、`./dev test` | GitHub Actions の設定の穴（`./kiz update` は GitHub から取ったコードを動かす）。CI では、固定した action の版の既知の脆弱性と、固定したコミットがその action のリポジトリにあるかも、GitHub に問い合わせて調べる |
@@ -19,8 +21,7 @@
 
 | 道具 | 条件 |
 | --- | --- |
-| Falco | 実行時の検知。distroless と read-only のコンテナに合う（「シェルが無いはずのコンテナでシェルが動いた」）。常駐するので、8 GB で動くかを測ってから |
-| OpenSSF Scorecard | 公開するとき |
+| OpenSSF Scorecard | 公開したので、次に試す（[TODO.md](../TODO.md) の 7） |
 | osquery | kiz agent を作るとき、中で使うかを考える |
 
 ## 入れないもの
@@ -35,7 +36,8 @@
 | OpenSCAP、Lynis | Wazuh の CIS の基準の検査（SCA）。足りないのは道具ではなく、結果を「対応」に出すこと（TODO.md の 5） |
 | Syft | 部品表（SBOM）は Trivy が作れる |
 | Gitleaks、Secretlint | Betterleaks に 1 本化した（2026-11） |
-| Fail2ban | kiz server の SSH は、Lightsail のファイアウォールで許した IP だけ |
+| Fail2ban | kiz server の SSH は、Lightsail のファイアウォールで許した IP だけ。対象は CrowdSec |
+| Tetragon、Tracee | Falco と同じ、実行時の検知（比べた結果は [decision-reasons.md](decision-reasons.md) の 83.） |
 
 ### 結果が 2 重になる
 
