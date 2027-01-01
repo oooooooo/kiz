@@ -7074,7 +7074,7 @@ class WazuhAgentKeyTest(unittest.TestCase):
         r = self.fn('kiz_wazuh_ask_key app01', KIZ_TTY=str(tty))
         self.assertEqual((r.returncode, r.stdout), (0, "S0VZ"), r.stderr)
         self.assertIn("  ./kiz agent-key --copy wazuh app01\n", r.stderr)
-        self.assertTrue(r.stderr.endswith("Wazuh key: \n"), r.stderr)             # the place to paste comes last
+        self.assertTrue(r.stderr.endswith("Wazuh key: received. Working on it: this can take a minute or two\n"), r.stderr)   # the place to paste comes last
         here = subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()
         self.assertIn(f"On your PC (not here on {here}), in the kiz folder", r.stderr)
         tty.write_text("\n")
@@ -7686,7 +7686,7 @@ class ZabbixAgentSetupTest(unittest.TestCase):
         self.assertNotIn(self.KEY, r.stderr)                               # the prompt shows no key
         self.assertIn("./kiz agent-key --copy zabbix app01", r.stderr)                  # where to get it
         # the place to paste is the last thing on the screen, after how to get the key (2026-11-15, the user)
-        self.assertTrue(r.stderr.endswith("Agent key: \n"), r.stderr)
+        self.assertTrue(r.stderr.endswith("Agent key: received. Working on it: this can take a minute or two\n"), r.stderr)
         # shown on the target: "your PC" alone read as "run it here" (2026-11-15, the user)
         here = subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()
         self.assertIn(f"On your PC (not here on {here}), in the kiz folder", r.stderr)

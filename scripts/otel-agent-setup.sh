@@ -199,6 +199,46 @@ kiz_otel_programs() {
   rm -rf "$w"
 }
 
+# kiz_read_key <tty> <question> <check>: a key pasted on that terminal, hidden, on stdout for the caller. The screen says so at
+# the first character: a hidden paste that changed nothing on the screen looked lost (2027-01-01). Enter ends it, or
+# a second with nothing more once <check> <key> says the key is whole: a slow connection may stop in the middle of a
+# paste. The same code in each line that asks for a key (tests/test_key_paste.py).
+kiz_read_key() (
+  key="" c="" saved="" got="" said="" rc=0
+  exec 7< "$1" || exit 0
+  trap 'if [[ -n "$saved" ]]; then stty "$saved" <&7 2>/dev/null; fi' EXIT
+  trap 'exit 130' INT TERM HUP
+  # before the question, so that nothing typed after it shows; -icanon: characters come before Enter
+  if [[ -t 7 ]] && ! { saved="$(stty -g <&7)" && stty -echo -icanon min 1 time 0 <&7; }; then
+    echo "This terminal cannot hide what is pasted (stty, above), so the key was not asked for and nothing was changed." >&2
+    exit 1
+  fi
+  printf '%s' "$2" >&2
+  while :; do
+    rc=0
+    IFS= read -r -s -n 1 ${got:+-t 1} c <&7 || rc=$?
+    if (( rc > 128 )); then   # a second with nothing more
+      if "$3" "${key//[[:space:]]/}"; then break; fi
+      if [[ -z "$said" ]]; then
+        said=1
+        printf ' (only part of a key so far: paste the rest, or press Enter to stop)' >&2
+      fi
+      continue
+    fi
+    if (( rc != 0 )) || [[ -z "$c" ]]; then break; fi
+    if [[ -z "$got" && "$c" != [[:space:]] ]]; then
+      got=1
+      printf 'received. Working on it: this can take a minute or two' >&2
+    fi
+    key+="$c"
+  done
+  echo >&2
+  printf '%s' "$key"
+)
+
+# kiz_otel_key_whole <key>: three parts, the last a whole ES256 signature (64 bytes)
+kiz_otel_key_whole() { [[ "$1" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$ ]]; }
+
 # kiz_otel_ask_key: the key, pasted here (hidden), on stdout for the caller (never on the screen)
 kiz_otel_ask_key() (
   set -euo pipefail
@@ -206,11 +246,8 @@ kiz_otel_ask_key() (
   here="$(hostname 2>/dev/null)" || here=""
   echo "On your PC (not here on ${here:-this server}), in the kiz folder, put $OTEL_HOSTNAME's own OTel key on the clipboard (it holds for 15 minutes, once):" >&2
   echo "  ./kiz agent-key --copy otel $OTEL_HOSTNAME" >&2
-  echo "Then paste it here and press Enter (it is not shown)." >&2
-  printf 'OTel key: ' >&2
-  key=""
-  IFS= read -rs key < "$tty" || true
-  echo >&2
+  echo "Then paste it here (it is not shown)." >&2
+  key="$(kiz_read_key "$tty" 'OTel key: ' kiz_otel_key_whole)"
   key="$(printf '%s' "$key" | tr -d '[:space:]')"   # a paste may bring a space or a line end with it
   printf '%s' "$key"
 )
