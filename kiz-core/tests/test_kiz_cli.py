@@ -2464,6 +2464,12 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
         r = self.scan(str(self.srv / "scripts"))
         self.assertIn(f"--skip '{folder}'\n", r.stderr)
 
+    def test_a_folder_name_with_an_emoji_still_gets_its_command(self):
+        self.make_apps()
+        folder = self.lock(self.srv / "scripts" / "\U0001f469\u200d\U0001f4bb")   # a joiner inside
+        r = self.scan(str(self.srv / "scripts"))
+        self.assertIn(f"--skip '{folder}'\n", r.stderr)
+
     def test_a_cpu_type_the_target_says_never_acts_on_this_terminal(self):
         r = self.scan(agent="active", crowdsec="inactive", TARGET_ARCH="x\r\x1b[2Karm\u009bJ")
         self.assertIn("no CrowdSec on batch01", r.stderr)
@@ -3290,7 +3296,7 @@ class ScanInstallSendsTest(unittest.TestCase):
             'if [[ "$prog" == *"sudo -k -n -- /usr/bin/env true"* ]]; then printf "%s" "$prog" > "$d/facts.sh"; '
             'printf "%b" "${FACTS:-sudo=free\\npm=apt\\ninstalled=\\n'
             'reach=ok\\nfree=/var 9999999\\nfree=/opt 9999999\\n}"; exit 0; fi\n'
-            'printf "%s" "$prog" > "$d/wrapper.sh"; printf "%b" "${SETUP_SAYS:-}"; exit 1\n')
+            'printf "%b" "${SETUP_SAYS:-}"; printf "%s" "$prog" > "$d/wrapper.sh"; exit 1\n')   # root_says and others replace this end
         (self.root / "bin" / "ssh").chmod(0o755)
 
     def test_what_the_target_answers_never_acts_on_this_terminal(self):

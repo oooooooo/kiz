@@ -446,8 +446,10 @@ if kind == "host":   # a folder given with no lock file stays one app, so the sc
 apps.discard(b"/")
 open(apps_f, "wb").write(b"".join(a + b"\0" for a in sorted(apps)))
 
-def show(b):  # for the screen: no control characters from the target, and UTF-8 (a broken name is no error)
-    return "".join("?" if unicodedata.category(c)[0] == "C" else c for c in b.decode("utf-8", "replace"))
+BIDI = ("LRE", "RLE", "PDF", "LRO", "RLO", "LRI", "RLI", "FSI", "PDI")
+def show(b):  # for the screen: what shown_name replaces (the same rule), and UTF-8 (a broken name is no error)
+    return "".join("?" if unicodedata.category(c) == "Cc" or unicodedata.bidirectional(c) in BIDI else c
+                   for c in b.decode("utf-8", "replace"))
 def ok_name(x):
     return x if re.fullmatch(r"[A-Za-z0-9._-]{1,32}", x) else "?"
 lines = []

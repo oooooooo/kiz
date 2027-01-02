@@ -84,8 +84,9 @@ def _down(description: str, host: str, self_host: bool, login: str = "") -> dict
     }
 
 
-# a disk name may itself contain "]" or a line break; not greedy: a card of two problems of a disk names it twice
-_FS = re.compile(r"FS \[(.+?)\]: ", re.S)
+# greedy: a disk name may itself contain "]: " or a line break; but not into the next "FS [": a card of two problems of a
+# disk names it twice
+_FS = re.compile(r"FS \[((?:(?!FS \[).)+)\]: ", re.S)
 
 
 def _mount_point(description: str, self_host: bool) -> str:

@@ -337,6 +337,13 @@ class WazuhEvidenceTest(unittest.TestCase):
         self.assertIn("sudo find /var -xdev", g["steps"][0]["cmd"])
         self.assertIn("sudo du -xh /var ", g["steps"][1]["cmd"])
 
+    def test_a_disk_name_that_looks_like_the_end_of_the_name_is_taken_whole(self):
+        odd = "Linux: FS [/data]: archive]: Space is low"
+        for desc in (odd, f"{odd} Linux: FS [/data]: archive]: Running out of free inodes"):
+            with self.subTest(desc):
+                cmds = [s["cmd"] for s in runbook.guidance("disk", desc, "web-01", False)["steps"]]
+                self.assertIn("sudo du -xh '/data]: archive' --max-depth=3 2>/dev/null | sort -h | tail -20", cmds)
+
     def test_a_command_with_a_control_character_is_not_offered_to_copy(self):
         # pasted into a terminal, \x03 ends the quoted name and what follows runs as a command of its own
         import shlex
