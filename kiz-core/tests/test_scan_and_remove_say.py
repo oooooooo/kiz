@@ -160,7 +160,7 @@ class ScanTest(KizServer):
                 shutil.rmtree(self.state / "scan-unsent", ignore_errors=True)
 
     def test_a_scan_named_like_kiz_server_s_own_results_is_refused_with_how_to_rename_it(self):
-        for own in ("wazuh-sca", "kiz-agent", "kiz-agent-apps", "kiz-agent-os"):
+        for own in ("wazuh-sca", "kiz-agent", "kiz-agent-apps", "kiz-agent-os", "kiz-metrics", "kiz-otel"):
             (self.found / f"{own}.json").write_text("kiz-core's own")
             for args, stdin, rename in (
                     (("ingest-host",), bundle(own), "Give the server another name in ~/.ssh/config on your PC (Host)"),

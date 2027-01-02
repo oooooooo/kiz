@@ -16,6 +16,7 @@ import re
 import shlex
 from pathlib import Path
 
+from .findings import OWN_SOURCES
 from .zabbix import hostkey, wazuhmon
 
 STALE_DAYS = 7          # a daily check is expected; a week without one is said
@@ -31,9 +32,6 @@ CANNOT_LOOK = {
 }
 KIZ_AGENT_HOURS = 26    # the kiz agent runs once a day at a time between 01:00 and 05:00 (decisions 14.)
 KIZ_SERVER = "kiz-server"
-# stored like a scan, but no target of their own: the OS configuration checks (sca.py), the kiz agents' host lines
-# (agent_hosts.py)
-_SKIP = {"wazuh-sca", "kiz-agent", "kiz-agent-apps", "kiz-agent-os"}   # kiz-core's own sources, said per server below
 # a server's apps kiz server could not check (agent_apps.py's appsState)
 APPS_NOT_CHECKED = {
     "not_whole": "the kiz agent's newest report of the apps was not whole after 2 hours (the one before it is shown)",
@@ -206,7 +204,7 @@ def rows(agents: dict[str, str] | None, results: list[dict], now: datetime.datet
                   for a in res.get("assets") or [] if isinstance(a, dict)}
     for res in results:
         source = res.get("source", "")
-        if not source or source in _SKIP:
+        if not source or source in OWN_SOURCES:   # said per server below, or cards on the dashboard
             continue
         is_aws = str(res.get("group", "")).startswith("AWS ")
         name = f"{source} (AWS)" if is_aws else _name(source)
