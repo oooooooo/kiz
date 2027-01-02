@@ -12,7 +12,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from kiz_core import scan_status
+from kiz_core import findings, scan_status
 from kiz_core.__main__ import main
 
 NOW = datetime.datetime(2026, 11, 14, 12, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
@@ -333,13 +333,18 @@ class RowsTest(unittest.TestCase):
         r = self.rows([server("batch01")], agents=None)["batch01"]
         self.assertEqual(r["problems"], [])
 
-    def test_the_os_configuration_checks_are_no_target(self):
-        self.assertNotIn("wazuh-sca", self.rows([{**server("wazuh-sca"), "assets": []}], agents=None))
-        # nor the kiz agents' host lines (agent_hosts): found on the dev EC2, 2026-11-27, listed as a server
-        self.assertNotIn("kiz-agent", self.rows([{**server("kiz-agent"), "assets": []}], agents=None))
-        self.assertNotIn("kiz-agent-apps", self.rows([{**server("kiz-agent-apps"), "assets": []}], agents=None))
-        from kiz_core import agent_apps, agent_os, agent_hosts, sca
-        self.assertEqual(scan_status._SKIP, {sca.SOURCE, agent_hosts.SOURCE, agent_apps.SOURCE, agent_os.SOURCE})   # the sources' own names
+    def test_what_kiz_stores_itself_is_no_target(self):
+        # found on real kiz servers: the kiz agents' host lines (2026-11-27), the new monitoring's cards (2027-01-02)
+        own = self.sources_of_kiz_core()
+        self.assertEqual(findings.OWN_SOURCES, own)   # no more either: a server of that name could not be scanned
+        rows = self.rows([server("app01"), *({**server(s), "assets": []} for s in own)], agents=None)
+        self.assertEqual(list(rows), ["app01"])
+
+    def sources_of_kiz_core(self):
+        """the SOURCE of every module of kiz_core that stores findings of its own: a new one is not forgotten"""
+        found = (re.search(r'^SOURCE = "([^"]+)"', f.read_text(encoding="utf-8"), re.M)
+                 for f in Path(scan_status.__file__).parent.rglob("*.py"))
+        return {m[1] for m in found if m}
 
     def test_a_name_that_would_break_the_command_is_quoted(self):
         r = self.rows([server("a b;id", apps=False)], agents=None)["a b;id"]
@@ -458,6 +463,10 @@ class CommandTest(unittest.TestCase):
     def test_reads_the_agent_list_on_stdin_and_the_stored_results(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "app01.json").write_text(json.dumps(server("app01")))
+            for own, group in (("kiz-metrics", "kiz"), ("kiz-otel", "サーバ")):      # as kiz server stores them
+                (Path(d) / f"{own}.json").write_text(json.dumps({
+                    "source": own, "group": group, "collected": "2026-11-14T09:00:00+09:00", "findings": [],
+                    "inventory": [], "assets": []}))
             buf = io.StringIO()
             import sys
             old = sys.stdin
@@ -470,6 +479,8 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("the Wazuh agent is disconnected", buf.getvalue())
         self.assertIn("web01", buf.getvalue())
+        self.assertNotIn("kiz-metrics", buf.getvalue())
+        self.assertNotIn("kiz-otel", buf.getvalue())
 
 
 def spool_with(root, agent_id, name, at, agent=scan_status.KIZ_AGENT_VERSION, status="ok", skip=None):

@@ -202,8 +202,8 @@ def _unsettled(source: str, why, removing: bool = False) -> int:
 def _own_source(source: str, rename: str) -> bool:
     """Whether source names the file of results kiz-core writes itself (the OS configuration checks, the kiz agents'
     host lines): a scan stored there would overwrite those cards, and they the scan. Said, with how to rename."""
-    from . import agent_apps, agent_hosts, agent_os, findings, sca
-    for own in (sca.SOURCE, agent_hosts.SOURCE, agent_apps.SOURCE, agent_os.SOURCE):
+    from . import findings
+    for own in sorted(findings.OWN_SOURCES):
         if findings._path(source, findings.FINDINGS_DIR) == findings._path(own, findings.FINDINGS_DIR):
             print(f"kiz: this cannot be scanned under the name {source}: kiz server keeps its own results ({own}) "
                   f"in that file. {rename}, then scan it again", file=sys.stderr)

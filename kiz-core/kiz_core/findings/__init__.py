@@ -504,7 +504,9 @@ def _settle_scan(source: str, directory: Path) -> None:
 
 
 AGENT_OS = "kiz-agent-os"   # agent_os.SOURCE (not imported: agent_os imports findings)
-_OWN = {AGENT_OS, "kiz-agent-apps", "kiz-agent", "wazuh-sca"}   # kiz-core's own sources, not a PC scan
+# kiz-core's own sources, the SOURCE of each module that stores one (tests/test_scan_status.py compares them): not a PC
+# scan, and no target of ./kiz scan
+OWN_SOURCES = {AGENT_OS, "kiz-agent-apps", "kiz-agent", "wazuh-sca", "kiz-metrics", "kiz-otel"}
 
 
 def load_all(directory: Path = FINDINGS_DIR, newest: bool = True, unread: list[Path] | None = None) -> list[dict]:
@@ -554,7 +556,7 @@ def newest_os(sources: list[dict]) -> list[dict]:
         if seen is None:
             continue                                       # never scanned: the PC's look is all there is
         for pc in sources:
-            if not isinstance(pc, dict) or pc.get("source") in _OWN or not any(
+            if not isinstance(pc, dict) or pc.get("source") in OWN_SOURCES or not any(
                     isinstance(x, dict) and x.get("name") == name for x in pc.get("assets") or []):
                 continue
             host = next(x for x in pc.get("assets") or [] if isinstance(x, dict) and x.get("name") == name)
