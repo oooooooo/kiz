@@ -1,7 +1,8 @@
 """Zabbix side of the Wazuh alert forwarding (see kiz_core/wazuh.py).
 
 Template "KIZ Wazuh alert checks": trapper items that only the `wazuh-forward` container may send to.
-- Wazuh's alerts: three triggers by Wazuh rule level, tagged scope=security so the dashboard shows them as 侵入の疑い.
+- Wazuh's alerts: three triggers by Wazuh rule level, and one for passwords guessed over SSH (wazuh.GUESS_KEYS), tagged
+  scope=security so the dashboard shows them as 侵入の疑い.
   A problem clears itself 30 minutes after the last alert of its level; the newest alerts of its level are the evidence.
 - kiz's own (scope=kiz, never 侵入の疑い): a server whose kiz agent sent more than kiz keeps a day (Critical,
   docs/decisions.md 19.; a problem per server, named by the value), and wazuh-forward not keeping or sending Wazuh's
@@ -11,6 +12,7 @@ Host "KIZ Wazuh alerts" uses it.
 
 from __future__ import annotations
 
+from ..wazuh import GUESS_KEYS, GUESS_LEVELS
 from .api import ZabbixAPI, ZabbixError
 from .selfmon import MARK, _ensure_template_group
 
@@ -26,6 +28,8 @@ KIZ_TAGS = [{"tag": "scope", "value": "kiz"}, {"tag": "source", "value": "kiz"}]
 ITEMS = [
     {"key_": "wazuh.alert.level", "name": "Wazuh: alert level", "value_type": 3, "tags": TAGS},
     {"key_": "wazuh.alert", "name": "Wazuh: alert", "value_type": 4, "tags": TAGS},
+    {"key_": GUESS_KEYS[0], "name": "Wazuh: repeated failed SSH logins level", "value_type": 3, "tags": TAGS},
+    {"key_": GUESS_KEYS[1], "name": "Wazuh: repeated failed SSH logins", "value_type": 4, "tags": TAGS},
     {"key_": "kiz.agent.limit", "name": "kiz agent: over the day's limit", "value_type": 4, "tags": KIZ_TAGS},
     {"key_": "kiz.agent.lost", "name": "kiz agent: lines kiz server could not keep", "value_type": 4, "tags": KIZ_TAGS},
     {"key_": "kiz.forward.alive", "name": "kiz: Wazuh alerts forwarded and kept", "value_type": 3, "tags": KIZ_TAGS},
@@ -56,17 +60,19 @@ KIZ_TRIGGERS = [
                   "侵入の疑いがダッシュボードに出ないことがあります。根拠は最後の理由です。"}),
 ]
 
-# (description, Zabbix priority, lowest level, highest level or None). Zabbix 5 = critical, 4 = high, 2 = warning.
+GUESS = "Wazuh: repeated failed SSH logins"
+# (description, Zabbix priority, item, lowest level, highest level or None). Zabbix 5 = critical, 4 = high, 2 = warning.
 BANDS = [
-    ("Wazuh: critical alert (level 12+)", 5, 12, None),
-    ("Wazuh: high alert (level 10-11)", 4, 10, 11),
-    ("Wazuh: alert (level 7-9)", 2, 7, 9),
+    ("Wazuh: critical alert (level 12+)", 5, "wazuh.alert", 12, None),
+    ("Wazuh: high alert (level 10-11)", 4, "wazuh.alert", 10, 11),
+    (GUESS, 4, GUESS_KEYS[1], *GUESS_LEVELS),
+    ("Wazuh: alert (level 7-9)", 2, "wazuh.alert", 7, 9),
 ]
 
 
-def band(description: str) -> tuple[int, int | None] | None:
-    """The (lowest, highest or None) level of a BANDS trigger; None for any other trigger."""
-    return next(((lo, hi) for desc, _, lo, hi in BANDS if desc == description), None)
+def band(description: str) -> tuple[str, int, int | None] | None:
+    """The (item, lowest, highest or None level) of a BANDS trigger; None for any other trigger."""
+    return next((rest for desc, _, *rest in BANDS if desc == description), None)
 
 
 COMMENT = ("Wazuh が {range} の警告を出しました（直近 {window}）。根拠は、このレベルの新しい警告の要約です（同じ内容は 1 行、6 行まで）。"
@@ -74,11 +80,18 @@ COMMENT = ("Wazuh が {range} の警告を出しました（直近 {window}）�
            "最後の警告から {window} たつと自動で消えます。消えたのは新しい警告が来なくなったからで、直ったとは限りません。")
 
 
-def expression(lo: int, hi: int | None) -> str:
+GUESS_COMMENT = ("SSH のログインに何度も失敗している相手がいます（パスワードの総当たりなど。直近 {window}）。根拠は、新しい警告の要約です（同じ内容は 1 行、6 行まで）。"
+                 "インターネットに SSH を開いているサーバでは、ふだんから届きます。ログインされたかどうかは、この項目だけでは分かりません。手順で確かめます。"
+                 "最後の警告から {window} たつと自動で消えます。")
+
+
+def expression(item: str, lo: int, hi: int | None) -> str:
     # text item first; no opdata (Zabbix shortens text there), the dashboard reads the items' history
-    level = f"/{TEMPLATE}/wazuh.alert.level"
+    level = f"/{TEMPLATE}/{item}.level"
     cond = f"max({level},{WINDOW})>={lo}" + (f" and max({level},{WINDOW})<={hi}" if hi else "")
-    return f"length(last(/{TEMPLATE}/wazuh.alert))>0 and {cond}"
+    # nodata: Zabbix computes max() again only when a value comes, so the problem stayed open until the next alert and
+    # that one sent no message; with nodata() it computes the whole expression every 30 s
+    return f"length(last(/{TEMPLATE}/{item}))>0 and nodata({level},{WINDOW})=0 and {cond}"
 
 
 def ensure_template(api: ZabbixAPI) -> str:
@@ -101,10 +114,10 @@ def ensure_template(api: ZabbixAPI) -> str:
             api.call("item.create", {"hostid": tid, "key_": it["key_"], "type": 2, "value_type": it["value_type"], **body})
     triggers = {t["description"]: t["triggerid"] for t in
                 api.call("trigger.get", {"templateids": [tid], "output": ["triggerid", "description"]})}
-    for desc, prio, lo, hi in BANDS:
+    for desc, prio, item, lo, hi in BANDS:
         rng = f"レベル {lo} 以上" if hi is None else f"レベル {lo}〜{hi}"
-        body = {"expression": expression(lo, hi), "priority": prio, "tags": TAGS,
-                "comments": COMMENT.format(range=rng, window=WINDOW.replace("m", " 分")),
+        body = {"expression": expression(item, lo, hi), "priority": prio, "tags": TAGS,
+                "comments": (GUESS_COMMENT if desc == GUESS else COMMENT).format(range=rng, window=WINDOW.replace("m", " 分")),
                 "opdata": "", "manual_close": 1}
         if desc in triggers:
             api.call("trigger.update", {"triggerid": triggers[desc], **body})

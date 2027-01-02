@@ -1,0 +1,14 @@
+#c
+
+[general]
+sme = "example-corp"
+timezone = "Asia/¨êîão"
+
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#--------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]      

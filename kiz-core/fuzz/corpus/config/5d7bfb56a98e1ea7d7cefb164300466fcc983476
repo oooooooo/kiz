@@ -1,0 +1,5 @@
+#
+[notify.channels.ec]
+ype = "${TEAMS_SEC_URL}"
+t= "${O_E}"
+

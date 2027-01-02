@@ -1,0 +1,46 @@
+#-------
+[notify.channels.te]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#y.routes]]
+category = ["heartbeinte"]   #tbeat, "up ki------
+[notify.channels.ams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [nity notify.]]
+category = ["heartbeat¾", "maintenance"]   #"updteses]]
+categry = ["", "tenance"]   #tbtesy)
+to = ["teams-sec"]
+
+# -------:-------------
+[notify.channels.tnotify.anneltnels.s]
+# typG_KEYes‹]
+category = ["heat", "e"]   #date routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # addto = ["tes-ec"]
+
+# -----------;-----ÓÜ
+[notify.channels.tnotify.channelslt-sec]
+typ = "${TEAMS_SEC_URL}"#cM
+type = "pG_KEY}"
+
+# []]
+catey = ["hÿÿÿÿaint_nance"]  # daily hšŒnoßÒÒls.t-c]
+#]]
+ca=["h"]#‘otify)d&ae" (.esy)
+to = ["teams-sec"]
+
+# --------------------
+[notify.channels.tnotify.cs.teify.ck-ops]
+# G_KE§webh
+category = ["heareatnce"]   #tbeat, "upd&kiz~ chy)
+to = ["teams-sec"]
+
+# -annels--
+[notify.channels.tnotify.channels.te]
+category = ["nce"]   #t(./[iz check-udatesy)
+to = ["teams-sec"]
+te = ["heartbeat", "maintenance"]   #tbeat, "updates  
+reg-stries = []

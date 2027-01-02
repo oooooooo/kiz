@@ -82,7 +82,8 @@ class WazuhAlertsTest(unittest.TestCase):
 
     alerts = st.fixed_dictionaries({
         "rule": st.fixed_dictionaries({"level": st.integers(min_value=0, max_value=16),
-                                       "id": st.text(max_size=8), "description": st.text(max_size=60),
+                                       "id": st.one_of(st.text(max_size=8), st.sampled_from(["5712", "5551", "100520"])),
+                                       "description": st.text(max_size=60),
                                        "groups": st.lists(st.sampled_from(["syslog", "sshd", "ossec", "syscheck",
                                                                            "kiz_agent", "sca"]), max_size=3)}),
         "agent": st.fixed_dictionaries({"name": st.text(alphabet=NAME_CHARS, min_size=1, max_size=20)}),
@@ -98,7 +99,7 @@ class WazuhAlertsTest(unittest.TestCase):
         if not told:
             self.assertEqual(items, [])
             return
-        self.assertEqual([i["key"] for i in items], list(wazuh.ALERT_KEYS))
+        self.assertIn([i["key"] for i in items], ([*wazuh.ALERT_KEYS], [*wazuh.GUESS_KEYS]))
         self.assertEqual(items[0]["value"], str(level))
         self.assertTrue(items[1]["value"].startswith(f"L{level} {a['agent']['name']} "))
         self.assertLessEqual(len(items[1]["value"]), 1000)
@@ -106,7 +107,7 @@ class WazuhAlertsTest(unittest.TestCase):
     @given(st.text(max_size=300))
     def test_any_line_is_an_alert_or_nothing(self, line):
         got = wazuh.parse(line)
-        self.assertTrue(got is None or {"level", "text", "clock"} == set(got))
+        self.assertTrue(got is None or {"level", "text", "clock", "guess"} == set(got))
 
 
 class ConfigTest(unittest.TestCase):

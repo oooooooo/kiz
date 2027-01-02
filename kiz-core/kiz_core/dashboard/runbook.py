@@ -182,6 +182,12 @@ def _iso(clock: float) -> str:
     return dt.datetime.fromtimestamp(clock, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
+def _list_step(band: tuple, since: int | None, look: str) -> dict:
+    """Every alert of the band's levels, from the triggers' window before the problem came; look: what to see in it."""
+    return {"text": f"{_login('ja')}この項目が出た {window_seconds() // 60} 分前からの、このレベルのアラートが一覧で出ます。{look}",
+            "cmd": wazuh_events(_iso(since - window_seconds()) if since else f"now-{wazuhmon.WINDOW}", levels=band[1:])}
+
+
 def _security(description: str, host: str, self_host: bool, since: int | None = None) -> dict:
     """Wazuh alerts forwarded to Zabbix (host "KIZ Wazuh alerts"); the evidence is the newest alerts' summaries. The link
     opens Wazuh's alerts of the card's levels from the triggers' window before the problem came; Zabbix's own
@@ -191,10 +197,7 @@ def _security(description: str, host: str, self_host: bool, since: int | None = 
         "next": "警告の中身を確かめる",
         "steps": [
             {"text": "根拠の行で、どのサーバ（agent）の、どのルールか、どこから（from）かを確かめます。", "cmd": ""},
-            *([{"text": f"{_login('ja')}この項目が出た {window_seconds() // 60} 分前からの、このレベルのアラートが一覧で"
-                        "出ます。同じ台、同じ内容、同じ送り元の行が続いていないかを見ます。",
-                "cmd": wazuh_events(_iso(since - window_seconds()) if since else f"now-{wazuhmon.WINDOW}",
-                                    levels=band)}] if band else []),
+            *([_list_step(band, since, "同じ台、同じ内容、同じ送り元の行が続いていないかを見ます。")] if band else []),
             {"text": "kiz server で、直近の警告をそのまま見ることもできます。",
              "cmd": "./kiz exec -T wazuh.manager tail -n 20 /var/ossec/logs/alerts/alerts.log"},
             {"text": "不正なアクセスなら、送り元の IP を止め、狙われたアカウントのパスワードや鍵を替えます。誤検知で何度も出るなら、侵入検知のルールの調整が要ります。", "cmd": ""},
@@ -297,6 +300,38 @@ def _kiz_agent_lost(description: str, host: str, self_host: bool) -> dict:
 
 
 _BUILDERS = {"down": _down, "disk": _disk, "resource": _resource, "security": _security}
+def _ssh_guessing(description: str, host: str, self_host: bool, since: int | None = None) -> dict:
+    """zabbix/wazuhmon.py GUESS: did one get in, and are passwords taken at all?"""
+    seen_from = f"@{since - window_seconds()}" if since else "-24h"
+    key_only = "-o ControlPath=none -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no"   # no shared connection
+    return {
+        "next": "ログインされていないかを確かめ、パスワードでのログインを止める",
+        "steps": [
+            step("根拠の行で、狙われているサーバと、試している相手（from）を確かめます。根拠は 6 行までです。"),
+            _list_step(wazuhmon.band(description), since, "ほかの種類のアラートも混じります。狙われているサーバが、根拠の行のほかにもないかを見ます。"),
+            step(f"狙われているサーバで、{'この項目が出る少し前から' if since else 'この 24 時間に'}ログインできた記録を見ます。知らない相手の行があれば、侵入されています。",
+                 f"sudo journalctl -t sshd -t sshd-session --since={seen_from} | grep Accepted", sources.KIZ),
+            step("そのサーバの設定が、パスワードのログインを許しているかを確かめます。どちらかが yes なら、許しています。",
+                 "sudo sshd -T | grep -iE '^(passwordauthentication|kbdinteractiveauthentication) '", sources.KIZ),
+            step("一部の利用者だけに許す設定（Match の中の行）は、sshd -T には出ないので、行を探します。sshd -T が 2 つとも no で、ここに yes の行が出なければ、"
+                 "設定は直さずに、SSH サーバへの反映の手順だけをします（直したあと反映していないと、まだパスワードで入れます）。"
+                 "AuthenticationMethods の行が出たら、鍵とパスワードの両方を求めている利用者がいるかもしれず、止めるとその利用者が入れなくなるので、この先の手順をせずに、その行をどうするかを先に決めます。",
+                 "sudo grep -RinE '^[[:space:]]*(AuthenticationMethods|(PasswordAuthentication|KbdInteractiveAuthentication|"
+                 "ChallengeResponseAuthentication)[[:space:]=]+.?yes)' /etc/ssh", sources.KIZ),
+            step(f"そのサーバにつないだままにして、PC の別の端末で、いつもの ssh のコマンドに {key_only} を付けて実行し、鍵だけで入れることを確かめます。"
+                 "入れなければ、この先の手順をせずに、先に鍵を登録します。"),
+            step("/etc/ssh/sshd_config の 1 行目に PasswordAuthentication no、2 行目に KbdInteractiveAuthentication no と書き、見つけた yes の行は、"
+                 "行の頭に # を付けて止めます（ほかのファイルの行は、そのファイルを開いて止めます）。", "sudoedit /etc/ssh/sshd_config", sources.KIZ),
+            step("設定に誤りがないことを確かめ、SSH サーバに反映します（誤りがあれば、反映せずに止まります。RHEL 系では ssh.service を sshd.service に替えます）。",
+                 "sudo sshd -t && sudo systemctl restart ssh.service", sources.UBUNTU_SSH),
+            step("つないだままの端末を閉じる前に、PC の別の端末で、鍵だけの ssh をもう一度実行します。入れなければ、つないだままの端末で設定を元に戻し、もう一度反映します。"),
+            step("SSH に入る場所が決まっているなら、ファイアウォールで SSH のポートをその IP アドレスだけに開けます。試されること自体がなくなります。"),
+        ],
+        "verify": "新しい警告が 30 分出なければ、この項目は自動で消えます。パスワードでのログインを止めても、SSH のポートが開いていれば、試されるたびにまた出ます。",
+        "where": host,
+    }
+
+
 # kiz's own problems (zabbix/wazuhmon.py KIZ_TRIGGERS), by their description
 _KIZ_BUILDERS = {wazuhmon.LIMIT: _kiz_agent_limit, wazuhmon.FORWARD: _kiz_forward, wazuhmon.LOST: _kiz_agent_lost}
 
@@ -308,6 +343,8 @@ def guidance(kind: str, description: str, host: str, self_host: bool, login: str
         return _KIZ_BUILDERS[description](description, host, self_host)
     if kind == "down":
         return _down(description, host, self_host, login)
+    if description == wazuhmon.GUESS:
+        return _ssh_guessing(description, host, self_host, since)
     if kind == "security":
         return _security(description, host, self_host, since)
     return _BUILDERS.get(kind, _other)(description, host, self_host)
