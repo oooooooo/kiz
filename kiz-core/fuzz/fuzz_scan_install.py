@@ -2,7 +2,8 @@
 server answers with (key_is_for: sent to the target only when it is one key of the form kiz makes, for that target),
 the Wazuh agent's package version the target says it has (is_newer: kiz never takes it back to an older one; epoch
 and release count), and the
-"<name>=<value>" lines the target answers its checks with (fact: the first line of that name, nothing else)."""
+"<name>=<value>" lines the target answers its checks with (fact: the first line of that name, nothing else), and what
+of a target's lines reaches the PC's terminal (no_control)."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import re
 from fuzz import shell
 
 SCRIPT = shell.REPO / "scripts" / "scan-install.sh"
-REACHES = ("scripts/scan-install.sh",)
+REACHES = ("scripts/scan-install.sh", "scripts/lib/ui.sh")
 NAMES = ("key", "host", "have", "want", "facts", "name")
 VERSION = r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}"
 
@@ -26,13 +27,14 @@ def encode(**values: str) -> bytes:
 
 def one(data: bytes) -> None:
     f = {k: v.replace("\0", "") for k, v in shell.fields(data, NAMES).items()}
-    r = shell.bash(SCRIPT, 'set +e\nkey_is_for "$KIZ_FUZZ_KEY" "$KIZ_FUZZ_HOST"; echo "key=$?"\n'
+    r = shell.bash(SCRIPT, 'set +e\nsource "${KIZ_FUZZ_SCRIPT%/*}/lib/ui.sh"\nkey_is_for "$KIZ_FUZZ_KEY" "$KIZ_FUZZ_HOST"; echo "key=$?"\n'
                            'is_newer "$KIZ_FUZZ_HAVE" "$KIZ_FUZZ_WANT"; echo "newer=$?"\n'
-                           'printf "fact=%s\\n" "$(fact "$KIZ_FUZZ_FACTS" "$KIZ_FUZZ_NAME" | base64 -w0)"',
+                           'printf "fact=%s\\n" "$(fact "$KIZ_FUZZ_FACTS" "$KIZ_FUZZ_NAME" | base64 -w0)"\n'
+                           'printf "shown=%s\\n" "$(no_control "$KIZ_FUZZ_FACTS" | base64 -w0)"',
                    {"KIZ_FUZZ_KEY": f["key"], "KIZ_FUZZ_HOST": f["host"], "KIZ_FUZZ_HAVE": f["have"],
                     "KIZ_FUZZ_WANT": f["want"], "KIZ_FUZZ_FACTS": f["facts"], "KIZ_FUZZ_NAME": f["name"]})
     out = dict(x.split("=", 1) for x in r.stdout.decode().splitlines() if "=" in x)
-    assert r.returncode == 0 and set(out) == {"key", "newer", "fact"}, (r.returncode, r.stderr[-300:])
+    assert r.returncode == 0 and set(out) == {"key", "newer", "fact", "shown"}, (r.returncode, r.stderr[-300:])
     if out["key"] == "0":
         try:
             line = base64.b64decode(f["key"], validate=True)
@@ -54,3 +56,8 @@ def one(data: bytes) -> None:
         got = base64.b64decode(out["fact"]).decode("utf-8", "surrogateescape")
         want = next((l[len(f["name"]) + 1:] for l in f["facts"].split("\n") if l.startswith(f["name"] + "=")), "")
         assert got.rstrip("\n") == want.rstrip("\n"), f"fact {f['name']!r}: {got!r}, not {want!r}"
+    shown = base64.b64decode(out["shown"])
+    assert not re.search(rb"[\x00-\x08\x0b-\x1f\x7f]|\xc2[\x80-\x9f]", shown), f"a terminal acts on {shown!r}"
+    said = f["facts"].encode("utf-8", "surrogateescape")
+    if not re.search(rb"[\x00-\x08\x0b-\x1f\x7f]|\xc2[\x80-\x9f]", said):
+        assert shown.rstrip(b"\n") == said.rstrip(b"\n"), f"{said!r} became {shown!r}"

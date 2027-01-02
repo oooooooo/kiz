@@ -31,7 +31,7 @@ from . import router
 from .config import Config
 from .dashboard import runbook
 from .events import SEVERITIES, Event
-from .sources import DF, step
+from .sources import DF, printable, step
 
 log = logging.getLogger(__name__)
 
@@ -113,8 +113,9 @@ def _words(alert: dict) -> dict:
     asset = ASSET_OF.get(host, host or "?")
     mp = str(lab.get("mountpoint") or "")
     value, threshold = _num(ann.get("value")), _num(ann.get("threshold"))
-    if name in ("KizDiskSpaceLow", "KizDiskInodesLow") and not mp:
-        # the rules always say which disk: without it, no command may point at one (not at / either)
+    if name in ("KizDiskSpaceLow", "KizDiskInodesLow") and not (mp.startswith("/") and printable(mp)):
+        # the rules always say which disk: without it, no command may point at one (not at / either). A name that is no
+        # path comes from a server that does not run kiz's Collector as it is
         what = "空き" if name == "KizDiskSpaceLow" else "inode（ファイルの数）"
         return {"kind": "disk", "key": f"metrics|{name}|?", "title": f"ディスクの{what}が少ない（どのディスクかは届いていません）",
                 "cause": f"{asset} のディスクの{what}の使用率が {value}% です（{threshold}% を超えたので知らせました）。",

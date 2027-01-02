@@ -31,6 +31,12 @@ say()  { printf '%s %s\n' "$(blue '==>')" "$*"; }
 warn() { printf '%s %s\n' "$(paint_err '1;33' 'WARN:')" "$*" >&2; }
 die()  { printf '%s %s\n' "$(paint_err '1;31' 'ERROR:')" "$*" >&2; exit 1; }
 
+# no_control <text>: text from a target, without what a terminal would act on: C0 but tab and newline, DEL, and C1 as
+# UTF-8 writes it (last, and until none is left: what stays may join into another)
+no_control() {
+  printf '%s' "$1" | LC_ALL=C sed $'s/[\x01-\x08\x0b-\x1f\x7f]//g\n:a\ns/\xc2[\x80-\x9f]//g\nta'
+}
+
 # A command to copy, on its own indented line, cyan. The part the user types (<...>) is yellow, and
 # fill_* below it says what to type there: no command leaves the user guessing what "<...>" means.
 #   cmd_err "./kiz scan app01 <folder>"

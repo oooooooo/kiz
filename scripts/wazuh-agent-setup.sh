@@ -96,6 +96,28 @@ XML
   if [[ $EUID -eq 0 ]]; then chown --reference="$f" "$tmp"; fi
   mv -f "$tmp" "$f"
 )
+# Refuse Wazuh's active response: its package leaves it on, and the manager can then run its scripts here as root (block
+# an address, lock a user); kiz uses none. agent.remote_conf=0 does not stop it. At the top of the file: Wazuh's execd
+# takes the first <active-response><disabled> it reads (v4.14.10, src/os_execd/config.c), and the package's says no.
+kiz_refuse_remote_commands() (
+  set -euo pipefail
+  f="$1"
+  tmp="$(mktemp "$f.kiz.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  cat > "$tmp" <<'XML'
+<!-- kiz-no-active-response: begin (written by scripts/wazuh-agent-setup.sh; replaced on every run) -->
+<ossec_config>
+  <active-response>
+    <disabled>yes</disabled>
+  </active-response>
+</ossec_config>
+<!-- kiz-no-active-response: end -->
+XML
+  awk '/<!-- kiz-no-active-response: begin/ {skip = 1} !skip {print} /<!-- kiz-no-active-response: end -->/ {skip = 0}' "$f" >> "$tmp"
+  chmod --reference="$f" "$tmp"
+  if [[ $EUID -eq 0 ]]; then chown --reference="$f" "$tmp"; fi
+  mv -f "$tmp" "$f"
+)
 # The kiz agent (scripts/kiz-agent): the program the Wazuh agent runs (as root) for kiz; what it prints reaches kiz
 # server as the command wodle's lines (compose/wazuh-manager/kiz_rules.xml). The line carries it and Betterleaks'
 # settings (KIZ_AGENT_GZ, KIZ_BL_CONFIG_GZ: base64 of gzip) and the pinned hashes of Betterleaks' release assets
@@ -812,6 +834,7 @@ kiz_wazuh_setup() (
   kiz_wazuh_no_enrollment "$conf"
   kiz_lock_remote_conf "$opts"
   kiz_refuse_remote_upgrades "$conf"
+  kiz_refuse_remote_commands "$conf"
   kiz_agent_wodle "$conf" "$WAZUH_AGENT_NAME" "$r" "$set"
   switched=1
   # ossec.conf holds kiz's settings now: they say whose agent it is

@@ -1,0 +1,2 @@
+{"alert": "1", "at": 1795000001, "name": "app01", "data": {"kiz": "agent", "v": "1", "run": "0000000000000001", "type": []}}
+{"alert": "2", "at": 1795000002, "name": "app01", "data": {"kiz": "agent", "v": "1", "run": "0000000000000001", "type": "done", "status": "ok", "checked": 0, "not_checked": 0, "agent": "3"}}

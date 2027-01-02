@@ -550,16 +550,25 @@ class KizAgentRowsTest(unittest.TestCase):
         # Docker files: docs/decisions.md 74.)
         r = self.rows({"001": {"name": "kiz-server", "last": NOW.timestamp() - 3600, "agent": "2", "skip": EMPTY},
                        "002": {"name": "app01", "last": NOW.timestamp() - 3600, "agent": scan_status.KIZ_AGENT_VERSION, "skip": EMPTY}})
-        self.assertEqual(scan_status.KIZ_AGENT_VERSION, "4")
+        self.assertEqual(scan_status.KIZ_AGENT_VERSION, "5")
         self.assertEqual(r["kiz-server"]["problems"],
                          ["the kiz agent is an older version whose apps' lock files kiz server does not check"])
         self.assertEqual(r["kiz-server"]["cmd"], "./kiz install")
         self.assertEqual(r["app01"]["problems"], [])
 
+    def test_a_server_set_up_before_the_wazuh_agent_refused_commands_gets_its_line(self):
+        # version 4 sends all of it; only setting the server up again writes the Wazuh agent's settings
+        r = self.rows({"001": {"name": "kiz-server", "last": NOW.timestamp() - 3600, "agent": "4", "skip": EMPTY},
+                       "002": {"name": "app01", "last": NOW.timestamp() - 3600, "agent": "4", "skip": EMPTY}})
+        for name, cmd in (("kiz-server", "./kiz install"), ("app01", "./kiz scan app01")):
+            self.assertEqual(r[name]["problems"],
+                             ["its agents were set up by an older kiz, without this one's security settings"])
+            self.assertEqual(r[name]["cmd"], cmd)
+
     def test_a_version_3_kiz_agent_that_sends_no_os_package_list_gets_its_line(self):
         # version 3 sends its apps' files, not the OS package list (docs/decisions.md 78.)
         r = self.rows({"001": {"name": "kiz-server", "last": NOW.timestamp() - 3600, "agent": "3", "skip": EMPTY},
-                       "002": {"name": "app01", "last": NOW.timestamp() - 3600, "agent": "4", "skip": EMPTY}})
+                       "002": {"name": "app01", "last": NOW.timestamp() - 3600, "agent": scan_status.KIZ_AGENT_VERSION, "skip": EMPTY}})
         self.assertEqual(r["kiz-server"]["problems"], ["the kiz agent is an older version that does not send the OS package list"])
         self.assertEqual(r["kiz-server"]["cmd"], "./kiz install")
         self.assertEqual(r["app01"]["problems"], [])

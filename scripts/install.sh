@@ -132,6 +132,9 @@ step "5/8 Building kiz-core and checking config/kiz.toml"
 step "6/8 Starting the stack (first start pulls ~3 GB of images)"
 scripts/install-wazuh-passwords.sh apply   # the indexer first, with the passwords from .env
 ./kiz up -d
+# before anything else that can stop: until then Zabbix's screen takes its own default password. Where Zabbix is not
+# ready for it yet, step 7 does it
+./kiz core bootstrap >/dev/null 2>&1 || true
 scripts/install-wazuh-passwords.sh screen
 scripts/update-wazuh-retention.sh   # Wazuh alerts: searchable 90 days, daily files a year
 

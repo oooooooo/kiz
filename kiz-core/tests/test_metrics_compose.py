@@ -94,6 +94,13 @@ class MetricsComposeTest(unittest.TestCase):
         self.assertNotIn("resource:", conf)          # removed from the Core distribution in 0.167.0 (use transform)
         self.assertNotIn("hostmetrics:", conf)       # the deprecated alias (host_metrics)
 
+    def test_the_collector_shares_its_user_with_no_other_part(self):
+        # it sees every process of the host under /hostfs/proc: one of the same user would show it its environment
+        # (secrets) and its volumes. kiz-core's image runs as 10001, as the Collector's own user does
+        mine = str(self.s["kiz-collector"].get("user") or "10001").split(":")[0]
+        others = {str(s.get("user") or "10001").split(":")[0] for n, s in self.s.items() if n != "kiz-collector"}
+        self.assertNotIn(mine, others | {"0", "root"})
+
     def test_each_part_is_locked_down(self):
         for name in ("victoriametrics", "vmalert", "alertmanager", "kiz-collector"):
             p = self.s[name]

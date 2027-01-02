@@ -2,7 +2,9 @@
 
 import base64
 import json
+import shlex
 import string
+import unicodedata
 import unittest
 
 from hypothesis import example, given
@@ -11,6 +13,7 @@ from hypothesis import strategies as st
 from kiz_core.dashboard import collect
 from kiz_core import agent_files, config, otlp_gateway, wazuh
 from kiz_core.dashboard import access
+from kiz_core.notify import slack
 
 NAME_CHARS = string.ascii_letters + string.digits + "._-"
 
@@ -181,6 +184,32 @@ class MergedStepsTest(unittest.TestCase):
                 self.assertTrue(after, (s, merged))
                 at = after[0]
         self.assertEqual(sorted(c for m in merged for c in m["cmd"].split("\n") if c), sorted(s["cmd"] for p in places for s in p))
+
+
+class TargetsTextTest(unittest.TestCase):
+    """What a target chose (names, alerts) on a card, in a command to copy and in Slack."""
+
+    @given(st.lists(st.tuples(st.sampled_from(["web-01", "web-02", "db-01", "db-02"]), st.integers(0, 30)), max_size=40))
+    def test_every_server_with_an_alert_is_in_the_evidence_newest_first(self, sent):
+        values = [f"L10 {server} rule {n}: x" for server, n in sent]
+        got = collect._newest_of_each(values)
+        self.assertEqual({v.split(" ")[1] for v in got}, {v.split(" ")[1] for v in values})
+        self.assertEqual(len(got), min(6, len(set(values))))
+        self.assertEqual(got, sorted(set(got), key=values.index))
+
+    @given(st.lists(st.text(max_size=20), min_size=1, max_size=5))
+    @example(["app\x03\ntouch x\n#", "共有\u3000app"])
+    def test_no_command_to_copy_holds_what_a_terminal_acts_on(self, names):
+        steps = collect._say_unsafe(collect._copyable([{"text": "t", "cmd": f"cd {shlex.quote(n)}"} for n in names]))
+        for name, s in zip(names, steps, strict=True):
+            safe = not any(unicodedata.category(c)[0] == "C" for c in name)
+            self.assertEqual(s["cmd"], f"cd {shlex.quote(name)}" if safe else "")
+
+    @given(st.text(max_size=60))
+    def test_slack_shows_any_text_as_it_is(self, text):
+        plain = slack._plain(text)
+        self.assertNotRegex(plain, "[<>]")
+        self.assertEqual(plain.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"), text)
 
 
 if __name__ == "__main__":

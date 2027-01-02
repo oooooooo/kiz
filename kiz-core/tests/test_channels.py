@@ -136,6 +136,21 @@ class PayloadTest(unittest.TestCase):
     def test_pagerduty_without_event_id_has_no_dedup_key(self):
         self.assertNotIn("dedup_key", make("pagerduty").payload(Event("info", "x")))
 
+    def test_slack_shows_outside_text_as_it_is_no_link_and_no_mention(self):
+        # Slack reads <...> as links and mentions; a target chooses its file and disk names
+        odd = "<https://evil.example|open the fix> <!channel> a & b"
+        text = make("slack").payload(Event("high", odd, odd, host=odd))["text"]
+        self.assertNotIn("<", text)
+        self.assertEqual(text.count("&lt;https://evil.example|open the fix&gt; &lt;!channel&gt; a &amp; b"), 3)
+
+    @needs("node", "install Node.js (https://nodejs.org/, or mise use node@24)")
+    def test_zabbix_sends_slack_the_same_text_as_kiz_core(self):
+        ch = CHANNEL_TYPES["slack"]("s", {"url": "https://x.invalid"})
+        odd = "<https://evil.example|x> <!channel> a & b"
+        params = {"nseverity": "4", "subject": odd, "message": odd, "host": odd, "event_id": "9", "event_value": "1",
+                  "url": "https://x.invalid"}
+        self.assertEqual(run_zabbix_webhook(ch.full_zabbix_script(), params), ch.payload(Event("high", odd, odd, host=odd)))
+
     def test_slack_text(self):
         self.assertIn("*[HIGH] Disk full*", make("slack").payload(Event("high", "Disk full"))["text"])
 

@@ -587,6 +587,13 @@ class AwsTest(unittest.TestCase):
             for name in ("NEW_VERSION", "NEW_RUNTIME"):
                 self.assertEqual(name in s["cmd"], name in s["text"], s)   # the words say what to put there
 
+    def test_a_runtime_name_from_endoflife_date_is_one_word_for_the_shell(self):
+        inv = {"lambda": [{"name": "fn", "runtime": "nodejs12.x", "region": "ap-northeast-1"}]}
+        ends = EolDB(fetch=lambda p: [{"cycle": "nodejs24.x; touch x", "eol": "2030-12-31"}, {"cycle": "nodejs12.x", "eol": "2026-12-31"}]
+                     if p == "aws-lambda" else [], cache_dir=None)
+        [f] = build.aws_findings(inv, "prod", "AWS prod", ends, TODAY)["findings"]
+        self.assertTrue(f["steps"][1]["cmd"].endswith("--runtime 'nodejs24.x; touch x'"), f["steps"][1]["cmd"])
+
     def test_an_aurora_upgrade_is_of_the_cluster_so_no_instance_command_is_given(self):
         # Aurora's version is its cluster's, and kiz reads only the instances' names
         steps = self.rds_steps("aurora-postgresql", "13", "amazon-aurora-postgresql")

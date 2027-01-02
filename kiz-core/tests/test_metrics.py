@@ -500,6 +500,18 @@ class CardTest(Base):
         self.assertNotIn(" / ", d["title"] + " ")
         self.assertFalse([s for s in d["steps"] if "du -xh /" in s["cmd"] or "find / " in s["cmd"]], d["steps"])
 
+    def test_a_disk_name_that_is_no_path_is_not_named_at_all(self):
+        # the target's Collector says it: -delete would be an option of the find on the card
+        for name in ("-delete", "x\n/var", "/var\x1b[2K"):
+            for alert_name in ("KizDiskSpaceLow", "KizDiskInodesLow"):
+                with self.subTest(name=name, alert=alert_name):
+                    self.am.alerts = [alert(alert_name, mountpoint=name, mode="rw", a_value="92", a_threshold="90")]
+                    metrics.sync(self.am.url, self.found)
+                    g = next(g for g in self.state()["groups"] if g.get("by") == "metrics")
+                    self.assertIn("どのディスクかは届いていません", g["title"])
+                    self.assertNotIn(name, json.dumps(g, ensure_ascii=False))
+                    self.assertFalse([s for s in g["steps"] if "制御文字" in s["text"]])
+
     def test_another_server_gets_no_step_of_kiz_server(self):
         self.am.alerts = [disk(host="web-09"), alert("KizHostSilent", host="web-09", a_minutes="40")]
         metrics.sync(self.am.url, self.found)

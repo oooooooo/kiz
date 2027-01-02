@@ -13,6 +13,7 @@ import time
 from collections import defaultdict
 
 from .. import findings as findings_store
+from ..sources import printable
 from ..events import ZABBIX_TO_KIZ
 from ..findings.build import NO_RECHECK_BEFORE, NO_RECHECK_YET, DROP_AFTER_FIX_STEP, HISTORY_SAID_BEFORE, history_steps
 from ..zabbix.api import ZabbixAPI
@@ -220,6 +221,7 @@ def _merge_findings(sources: list[dict], groups: dict, by_asset: dict, host_by_n
                      "steps": list(f.get("steps") or []) + [{"text": DROP_AFTER_FIX_STEP, "cmd": drop}]}
             if f["kind"] == "secret":
                 f = _history_steps_now(f)
+            f = {**f, "steps": _copyable(f.get("steps") or [])}
             sw, scope = finding_sw(f)
             _add_sw(sw_by_asset, f["asset"], sw, scope)
             aid = host_by_name.get(f["asset"], f'f:{f["asset"]}')
@@ -285,6 +287,20 @@ def _history_steps_now(f: dict) -> dict:
     return {**f, "steps": steps[:looked] + now[:1] + steps[looked + 1:]}
 
 
+NO_COMMAND = "（名前に制御文字があるため、コピーするコマンドを出していない場所があります）"
+
+
+def _copyable(steps: list[dict]) -> list[dict]:
+    """The steps without the commands that hold a control character (a folder's name, which a server's users choose):
+    pasted, it would run as another command. "unsafe" stays on the step until _say_unsafe."""
+    return [s if printable(str(s.get("cmd") or "")) else {**s, "cmd": "", "unsafe": True} for s in steps]
+
+
+def _say_unsafe(steps: list[dict]) -> list[dict]:
+    return [{k: v for k, v in s.items() if k != "unsafe"} | ({"text": s["text"] + NO_COMMAND} if s.get("unsafe") else {})
+            for s in steps]
+
+
 def _merge_steps(all_steps: list[list[dict]]) -> list[dict]:
     """The steps of many places as one list, with every distinct command of a step (one per line). A place shares the
     list of another whose steps hold all of its own, in the same order; each other way follows whole (interleaved, one
@@ -323,7 +339,8 @@ def _in_order(some: tuple[str, ...], way: tuple[str, ...]) -> bool:
 def _one_step(said: str, same: list[dict]) -> dict:
     cmds = list(dict.fromkeys(s["cmd"] for s in same if s["cmd"]))
     text = same[0]["text"] if len({s["text"] for s in same}) == 1 else said   # no one place's version stands for all
-    return {**{k: v for k, v in same[0].items() if k != "textMany"}, "text": text, "cmd": "\n".join(cmds), "lines": len(cmds)}
+    return {**{k: v for k, v in same[0].items() if k != "textMany"}, "text": text, "cmd": "\n".join(cmds), "lines": len(cmds),
+            **({"unsafe": True} if any(s.get("unsafe") for s in same) else {})}
 
 
 def _disk_of(description: str) -> str:
@@ -355,6 +372,17 @@ def packages(sources: list[dict] | None = None) -> dict:
     return {"generated": int(time.time()), "hosts": hosts}
 
 
+def _newest_of_each(values: list[str], most: int = 6) -> list[str]:
+    """At most this many different alerts, newest first as given: the newest of each server ("L<level> <server> rule
+    ...", wazuh.parse) before any second one, so that a server that sends many does not push another's out."""
+    alerts = list(dict.fromkeys(values))
+    first: dict[str, str] = {}
+    for a in alerts:
+        first.setdefault((a.split(" ") + [""])[1], a)
+    shown = list(dict.fromkeys([*first.values(), *alerts]))[:most]
+    return [a for a in alerts if a in shown]
+
+
 def _alerts_of(api: ZabbixAPI, hostid: str, lo: int, hi: int | None) -> list[str]:
     """The newest different alerts of these levels, in the time the triggers look back. Not the item's last value: one
     item holds the alerts of every level, so the last one is often another card's."""
@@ -367,7 +395,7 @@ def _alerts_of(api: ZabbixAPI, hostid: str, lo: int, hi: int | None) -> list[str
         # the text starts with its level (wazuh.parse); Wazuh's highest is 16
         "search": {"value": [f"L{n} " for n in range(lo, (hi or 16) + 1)]}, "searchByAny": True, "startSearch": True,
         "sortfield": "clock", "sortorder": "DESC", "limit": 5000})   # one attack alone can fill hundreds
-    return list(dict.fromkeys(r["value"] for r in rows))[:6]
+    return _newest_of_each([r["value"] for r in rows])
 
 
 def state(api: ZabbixAPI, sources: list[dict] | None = None) -> dict:
@@ -544,6 +572,8 @@ def state(api: ZabbixAPI, sources: list[dict] | None = None) -> dict:
             g.update({k: v for k, v in runbook.guidance(g["kind"], " ".join(descs), g["where"], self_host).items()
                       if k != "where"})
 
+    for g in out_groups:
+        g["steps"] = _say_unsafe(g["steps"] if "wheres" in g else _copyable(g["steps"]))   # a scan's: done place by place
     heard: dict[str, int] = {}
     zinfo = _zabbix_info(api, hosts, heard)
     map_groups: dict[str, list] = defaultdict(list)

@@ -323,6 +323,44 @@ class WazuhEvidenceTest(unittest.TestCase):
         got = self.evidence("Wazuh: high alert (level 10-11)", [(1, "L10 web-01 rule 1: a")] * 2000 + [(5, "L11 web-02 rule 2: b")])
         self.assertEqual(got, ["L10 web-01 rule 1: a", "L11 web-02 rule 2: b"])
 
+    def test_a_disk_name_that_is_no_path_gets_no_command_with_it(self):
+        # find reads -delete as what to do, whatever the quotes: the command would delete the folder it is run in
+        for desc in ("Linux: FS [-delete]: Running out of free inodes", "FS [-delete]: Space is low", "FS [x/y]: Space is low",
+                     "FS [-delete\n]: Space is low"):
+            with self.subTest(desc):
+                g = runbook.guidance("disk", desc, "web-01", False)
+                self.assertFalse([s["cmd"] for s in g["steps"] if "-delete" in s["cmd"] or "x/y" in s["cmd"]])
+                self.assertEqual(g["steps"][0]["cmd"], "df -h; df -i")        # which disk it is, found out first
+
+    def test_a_card_of_two_problems_of_a_disk_names_the_disk(self):
+        g = runbook.guidance("disk", "Linux: FS [/var]: Space is low Linux: FS [/var]: Running out of free inodes", "web-01", False)
+        self.assertIn("sudo find /var -xdev", g["steps"][0]["cmd"])
+        self.assertIn("sudo du -xh /var ", g["steps"][1]["cmd"])
+
+    def test_a_command_with_a_control_character_is_not_offered_to_copy(self):
+        # pasted into a terminal, \x03 ends the quoted name and what follows runs as a command of its own
+        import shlex
+        bad, good = "/srv/app\x03\ntouch x\n#", "/srv/共有\u3000app"
+        def found(base):
+            return {"id": base, "kind": "vuln", "level": "high", "asset": "app01", "assetGroup": "サーバ", "key": "vuln|a|b",
+                    "title": "t", "where": base + "/Gemfile.lock", "next": "n", "cause": "c", "evidence": [], "verify": "v",
+                    "steps": [{"text": "上げます。", "cmd": f"cd {shlex.quote(base)} && bundle update b"}]}
+        for bases, want in (([bad], ""), ([good], f"cd '{good}' && bundle update b"),
+                            ([bad, good], f"cd '{good}' && bundle update b")):
+            with self.subTest(bases=bases):
+                sources = [{"source": "x", "collected": "2027-01-01T00:00:00+09:00", "findings": [found(b) for b in bases],
+                            "inventory": [], "assets": []}]
+                [g] = collect.state(FakeAPI([], [], []), sources)["groups"]
+                self.assertEqual(g["steps"][0]["cmd"], want)
+                self.assertIs("制御文字" in g["steps"][0]["text"], bad in bases)   # why a place has no command
+
+    def test_a_server_that_sends_many_alerts_does_not_hide_another_servers(self):
+        noisy = [(n, f"L10 web-01 rule 1: x (from 203.0.113.{n})") for n in range(1, 11)]
+        got = self.evidence("Wazuh: high alert (level 10-11)", noisy + [(20, "L10 web-02 rule 100510: a shell in a container")])
+        self.assertIn("L10 web-02 rule 100510: a shell in a container", got)
+        self.assertEqual(len(got), 6)
+        self.assertEqual(got[0], noisy[0][1])                     # still the newest first
+
     def test_each_different_alert_is_one_line_the_newest_first(self):
         # two attackers in turn, many times: each source once
         a, b = ("L10 web-01 rule 5712: sshd: brute force (from 203.0.113.%d)" % n for n in (5, 6))

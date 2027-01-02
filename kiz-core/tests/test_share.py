@@ -50,6 +50,15 @@ class ComposeTest(unittest.TestCase):
         top = self.compose[self.compose.index("\nsecrets:\n"):]
         self.assertIn("kiz_share_tunnel_token:\n    environment: KIZ_SHARE_TUNNEL_TOKEN", top)
 
+    def test_the_tunnel_reaches_the_dashboard_alone(self):
+        # where the tunnel leads is set at Cloudflare: whoever holds that account must not reach Zabbix or Wazuh by it
+        from tests.test_metrics_compose import rendered
+        services = rendered("COMPOSE_PROFILES=share\nKIZ_SHARE_TUNNEL_TOKEN=x\n")["services"]
+        nets = {n: set(s.get("networks") or {}) for n, s in services.items()}
+        self.assertEqual(nets["share-tunnel"], {"kiz-share"})
+        self.assertEqual({n for n, has in nets.items() if "kiz-share" in has}, {"share-tunnel", "kiz-dashboard"})
+        self.assertIn("default", nets["kiz-dashboard"])           # Zabbix, as before
+
     def test_the_old_way_is_gone(self):
         for gone in ("share-proxy", "share-auth", "oauth2-proxy", "share-certs", "OAUTH2_PROXY", "\"80:80\"", "443:443"):
             self.assertNotIn(gone, self.compose)

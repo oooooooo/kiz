@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import shutil
 import zlib
 from pathlib import Path, PurePosixPath
@@ -25,6 +26,9 @@ FILE_BYTES = 5 * 1024 * 1024     # one file, unpacked (the kiz agent sends none 
 RUN_BYTES = 64 * 1024 * 1024     # one run's files, unpacked
 RUN_LINES = 2000                 # the kiz agent sends at most this many file lines in a run
 MAX_FILES = 2000                 # nor more files for an app
+RUN_LIST_BYTES = 4 * 1024 * 1024   # one run's files and os lines (200 apps of 2,000 files in all: under 1 MB)
+LOOK_SECONDS = 10                # nor any more once a look took this long: kiz-core looks at every server in one round
+READ_AGAIN = 10                  # the spool is read again for at most this many runs in one look (it keeps 8 days)
 DEPTH = 6                        # the kiz agent looks this many levels down an app
 READ = ("ok", "find_incomplete", "out_of_time", "no_save")   # the done line's statuses of a run that read the apps
 # an app's statuses (scripts/kiz-agent, kiz_app_files); those it sends without a list of files
@@ -116,31 +120,42 @@ def app_id(path: str) -> str:
     return hashlib.sha256(path.encode("utf-8", "surrogateescape")).hexdigest()[:16]
 
 
-def _records(agent_dir: Path, seen: dict):
-    """(order, receipt time, data) of each kept line. A day that cannot be read is left out and said in seen
-    ("unreadable"); a folder that cannot be listed raises OSError."""
+def _records(agent_dir: Path, seen: dict, run: str = ""):
+    """(order, receipt time, data) of each kept line (only those that hold `run`). What cannot be read of a day is
+    left out and said in seen ("unreadable"); a folder that cannot be listed raises OSError."""
     days = sorted(n for n in os.listdir(agent_dir) if _DAY.fullmatch(n))
     order = 0
     for day in days:
         try:
             with open(agent_dir / day, encoding="utf-8", errors="surrogateescape") as f:
-                lines = f.readlines()
+                for line in f:                                # a day may hold 160 MB: never all of it at once
+                    order += 1
+                    if run not in line:                       # before it is parsed: that is most of the time
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except (ValueError, RecursionError):   # RecursionError: nested too deep (the review, 2026-12-18)
+                        continue
+                    if isinstance(rec, dict) and isinstance(rec.get("data"), dict) and "dropped" not in rec:
+                        at = rec.get("at")
+                        yield order, (at if isinstance(at, (int, float)) and not isinstance(at, bool) else 0.0), rec["data"]
         except OSError:
             seen["unreadable"] = True
-            continue
-        for line in lines:
-            order += 1
-            try:
-                rec = json.loads(line)
-            except (ValueError, RecursionError):   # RecursionError: nested too deep (the review, 2026-12-18)
-                continue
-            if isinstance(rec, dict) and isinstance(rec.get("data"), dict) and "dropped" not in rec:
-                at = rec.get("at")
-                yield order, (at if isinstance(at, (int, float)) and not isinstance(at, bool) else 0.0), rec["data"]
 
 
-def _runs(agent_dir: Path, seen: dict, keep: str | None = None) -> dict[str, dict]:
-    """The runs in the spool; the file parts' content only for run `keep` (memory: 8 days of lines)."""
+def _plain(d: dict, keys: tuple[str, ...]) -> dict:
+    """These of a line's values, without lists and objects (they can hold a hundred times the line's size)."""
+    return {k: d[k] for k in keys if isinstance(d.get(k), (str, int, float))}
+
+
+def _app_of(line: dict) -> set[str]:
+    """The app id a files line names, or none."""
+    return {line["app"]} if isinstance(line.get("app"), str) and _RUN.fullmatch(line["app"]) else set()
+
+
+def _runs(agent_dir: Path, seen: dict) -> dict[str, dict]:
+    """What the spool says of each run, small: the lines themselves (8 days of them) are not kept (_lines reads one
+    run's). "apps": the app ids its files lines name."""
     runs: dict[str, dict] = {}
     for order, at, d in _records(agent_dir, seen):
         run = d.get("run")
@@ -150,21 +165,51 @@ def _runs(agent_dir: Path, seen: dict, keep: str | None = None) -> dict[str, dic
         if kind == "done" and "skipped" in d:
             continue                                          # once an hour: a start that ran nothing
         # ordered and timed by its first line: a line sent again (a new alert id) makes no run newer, nor waited for
-        r = runs.setdefault(run, {"done": None, "files": [], "file": [], "os": [], "host": None, "first": at,
-                                  "order": order})
-        if kind == "host":
-            # the server as this run saw it (the kernel it ran): host.json holds only the newest run's line
-            r["host"] = r["host"] or d
-        elif kind == "done":
+        r = runs.setdefault(run, {"done": None, "apps": set(), "os": False, "first": at, "order": order})
+        if kind == "done":
             if r["done"] is None:
-                r["done"] = {"at": at, "order": order, "data": d}
+                r["done"] = {"at": at, "order": order,
+                             "data": _plain(d, ("status", "checked", "not_checked", "agent"))}
         elif kind == "files":
-            r["files"].append(d)
+            r["apps"] |= _app_of(d)
         elif kind == "os":
-            r["os"].append(d)
-        elif kind == "file" and run == keep:
-            r["file"].append(d)
+            r["os"] = True
     return runs
+
+
+def _lines(agent_dir: Path, seen: dict, run: str) -> dict | None:
+    """One run's own lines, the same line sent again taken once: {"files", "file", "os": [line], "host": the server as
+    this run saw it (the kernel it ran): host.json holds only the newest run's line}. None when they are more than a
+    kiz agent sends, or its done line is no longer there (a day dropped since it was seen)."""
+    out = {"files": [], "file": [], "os": [], "host": None}
+    had, lists, ended = set(), 0, False
+    for _, _, d in _records(agent_dir, seen, run):
+        kind = d.get("type")
+        if d.get("run") != run or not isinstance(kind, str):
+            continue
+        ended = ended or kind == "done"
+        if kind not in out:
+            continue
+        if kind == "host":
+            out["host"] = out["host"] or d
+            continue
+        if kind == "file":
+            d = _plain(d, ("app", "n64", "gz64", "sha", "part", "of"))
+        text = json.dumps(d)
+        once = hashlib.sha256(text.encode()).digest()
+        if once in had:
+            continue
+        had.add(once)
+        out[kind].append(d)
+        lists += len(text) if kind != "file" else 0
+        if lists > RUN_LIST_BYTES or len(out["file"]) > RUN_LINES:
+            return None
+    return out if ended else None
+
+
+def _listed(apps: int, os_list: bool, checked: int, agent: str) -> bool:
+    """Whether a run lists as many apps as it says it checked, and the OS when its kiz agent sends that list."""
+    return apps == checked and (os_list or not re.fullmatch(r"[0-9]{1,3}", agent) or int(agent) < int(OS_SINCE))
 
 
 def _heads(heads: list[dict]) -> tuple[str, str, list]:
@@ -358,7 +403,7 @@ def latest(agent_dir: Path, now: float) -> dict:
     None}) or None, "pending": None |
     "waiting" (a newer run not whole yet) | "not_whole" (a newer run not whole after WAIT) | "unreadable" (a day of
     the spool kiz-core cannot read: what is in it is not known)}"""
-    agent_dir, seen = Path(agent_dir), {}
+    agent_dir, seen, began = Path(agent_dir), {}, time.monotonic()
     try:
         runs = _runs(agent_dir, seen)
     except FileNotFoundError:
@@ -366,35 +411,38 @@ def latest(agent_dir: Path, now: float) -> dict:
     except OSError:
         return {"result": None, "pending": "unreadable"}
     pending = "unreadable" if seen else None
+    read = 0
     for run, r in sorted(runs.items(), key=lambda kv: kv[1]["done"]["order"] if kv[1]["done"] else kv[1]["order"],
                          reverse=True):
         done = r["done"]["data"] if r["done"] else None
         if done is not None and done.get("status") not in READ:
             continue                                          # it read no app: the result before stays
-        whole, got, checked, not_checked = False, None, None, None
+        whole, got, checked, not_checked, agent = False, None, None, None, ""
         if done is not None:
             try:
                 checked = _int(done.get("checked"), 10 ** 6)
                 not_checked = _int(done.get("not_checked"), 10 ** 6)
             except Bad:
                 checked = None
-            if checked is not None:
-                again = {}
-                try:
-                    full = _runs(agent_dir, again, keep=run).get(run)
-                except OSError:
-                    full = None
-                if full is None or again != seen:   # the spool changed between the two reads: said, not guessed
-                    return {"result": None, "pending": "unreadable"}
-                got, whole = _put_together(full)
-                apps = {h.get("app") for h in full["files"] if isinstance(h.get("app"), str) and _RUN.fullmatch(h["app"])}
-                whole = whole and len(apps) == checked
-        if whole:
             agent = done.get("agent") if isinstance(done.get("agent"), str) else ""
-            # a kiz agent that sends the OS list sends it before its apps: a run without it is not whole yet
-            whole = got["os"] is not None or not re.fullmatch(r"[0-9]{1,3}", agent) or int(agent) < int(OS_SINCE)
+        if checked is not None and _listed(len(r["apps"]), r["os"], checked, agent):
+            if read == READ_AGAIN or read and time.monotonic() - began > LOOK_SECONDS:   # a server broken into: kiz-core has the others to serve
+                return {"result": None, "pending": pending}
+            read += 1
+            again, full = {}, None
+            try:
+                full = _lines(agent_dir, again, run)
+            except OSError:
+                again = {"unreadable": True}
+            if again != seen:                                 # the spool changed between the two reads: said, not guessed
+                return {"result": None, "pending": "unreadable"}
+            if full is not None:
+                got, whole = _put_together(full)
+                # asked again: a day may be dropped (or a line come) between the two reads
+                whole = whole and _listed(len(set().union(*map(_app_of, full["files"]))),
+                                          got["os"] is not None, checked, agent)
         if whole:
-            return {"result": {"run": run, "at": r["done"]["at"], "first": r["first"], "host": r["host"], "done": {
+            return {"result": {"run": run, "at": r["done"]["at"], "first": r["first"], "host": full["host"], "done": {
                 "status": done["status"], "checked": checked, "not_checked": not_checked, "agent": agent}, **got},
                 "pending": pending}
         if pending is None:

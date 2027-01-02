@@ -178,9 +178,12 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   # kiz server itself as the first server of the new monitoring (zabbix-agent does the same for Zabbix). It reads the
-  # host's / read-only, as zabbix-agent does; it runs as the image's own user (10001), not root.
+  # host's / read-only, as zabbix-agent does; it does not run as root.
   kiz-collector:
     image: ${OTELCOL_IMAGE:-}
+    # a user no other container runs as (its image's own, 10001, is kiz-core's too): under /hostfs/proc a process
+    # can read the environment of any process of the same user, and that holds secrets
+    user: "10002:10002"
     restart: always
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
@@ -288,6 +291,7 @@ services:
       KIZ_SHARE_AUD: ${KIZ_SHARE_AUD:-}     # ... for this application (dashboard/access.py)
     ports:
       - "127.0.0.1:${KIZ_DASHBOARD_PORT:-5490}:8090"   # local only, like Zabbix. 5490: K-I-Z on a phone keypad
+    networks: [default, kiz-share]
     volumes:
       - kiz-state:/var/lib/kiz:ro
     depends_on:
@@ -371,6 +375,7 @@ services:
     # cloudflared runs as its own non-root user (65532), with no capabilities and no privilege gain.
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    networks: [kiz-share]
     depends_on:
       - kiz-dashboard
 
@@ -413,6 +418,9 @@ volumes:
   kiz-agent-scan-out:
 
 networks:
+  # the share tunnel and the dashboard alone: where the tunnel leads is set at Cloudflare, not here. Not internal: the
+  # tunnel goes out to Cloudflare
+  kiz-share:
   kiz-agent-scan:
   # not internal: their ports are published for the targets (an internal network publishes none)
   kiz-ca:

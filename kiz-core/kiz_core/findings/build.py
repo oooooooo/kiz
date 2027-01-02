@@ -953,7 +953,7 @@ def aws_findings(inv: dict, source: str, group: str, db: EolDB, today: dt.date |
                  step("ランタイムを切り替えます（SAM / Terraform 管理ならそちらを直します）。"
                       + ("" if newest else "NEW_RUNTIME を、新しいランタイムの名前に書き換えます。"),
                       f"aws lambda update-function-configuration --profile {shlex.quote(source)} --region {shlex.quote(region)} "
-                      f"--function-name {shlex.quote(name)} --runtime {newest or 'NEW_RUNTIME'}", sources.LAMBDA)]
+                      f"--function-name {shlex.quote(name)} --runtime {shlex.quote(newest or 'NEW_RUNTIME')}", sources.LAMBDA)]
         if info:
             add(eol_finding(db, "aws-lambda", rt, name, g, f"Lambda {name}（{region}）", f"{name} は {rt} で動いています", steps, today), region)
         elif re.match(r"(python3\.[0-7]|python2|nodejs([0-9]|1[0-4])(\.|$)|ruby2|go1\.x|dotnetcore|java8$)", rt):

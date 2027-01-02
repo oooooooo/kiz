@@ -415,11 +415,12 @@ kiz_file_name() {
 KIZ_REF_RE='^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]+)?/)?[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$'
 # kiz_refs <image references, one space apart>: are they image references (at most 50, as the child sends them)
 kiz_refs() {
-  local r n=0
+  local r n=0 list=()
   (( ${#1} <= 4000 )) || return 1
   [[ -z "$1" ]] && return 0
   [[ "$1" != " "* && "$1" != *" " && "$1" != *"  "* ]] || return 1
-  for r in $1; do
+  IFS=' ' read -r -a list <<< "$1"   # not "for r in $1": a * would become the names of files here
+  for r in "${list[@]}"; do
     (( ${#r} <= 255 )) && [[ "$r" =~ $KIZ_REF_RE ]] || return 1
     n=$(( n + 1 ))
   done
@@ -431,7 +432,7 @@ kiz_refs() {
 # out: an odd line or no end, and nothing of the app is sent but why.
 kiz_app_files() {
   local dir="$1" owner="$2" uid="$3" gid="$4" secs="$5" app64="$6" id tmp kind a b status="" ex="" items=() dropped=0
-  local more=false big=false un=false failed=false sha parts i chunk size need=0 c r refs
+  local more=false big=false un=false failed=false sha parts i chunk size need=0 c r refs copy="" list=()
   local -A names=()
   id="$(printf '%s' "$dir" | sha256sum)"
   id="${id:0:16}"
@@ -443,8 +444,15 @@ kiz_app_files() {
     # the owner's side writes into a file only root reads, at most KIZ_AGENT_FILES_KB (ulimit: also for what it leaves running)
     ( ulimit -f "$KIZ_AGENT_FILES_KB" || exit 1; exec 9>&-; kiz_isolate "$secs" "$uid" "$gid" bash -c "$KIZ_FILES_CHILD" - \
         "$dir" "$owner" "$KIZ_AGENT_FILE_BYTES" ) > "$tmp" 2>/dev/null
+    # read from a copy: a process of the owner may still hold the file open and write to it once it was checked
+    if ! copy="$(mktemp "$R/var/lib/kiz-agent/files.XXXXXX" 2>/dev/null)" \
+       || ! head -c $(( KIZ_AGENT_FILES_KB * 1024 )) < "$tmp" > "$copy" 2>/dev/null || ! mv -f "$copy" "$tmp" 2>/dev/null; then
+      status="failed"
+      rm -f ${copy:+"$copy"}
+    fi
     size="$(stat -c %s -- "$tmp" 2>/dev/null)" || size=0
-    if (( size >= KIZ_AGENT_FILES_KB * 1024 )); then
+    if [[ -n "$status" ]]; then :
+    elif (( size >= KIZ_AGENT_FILES_KB * 1024 )); then
       status="too_big"
     else
       while IFS=$'\t' read -r kind a b c || [[ -n "$kind" ]]; do   # a last line without its newline too
@@ -490,7 +498,8 @@ kiz_app_files() {
               ;;
             D)
               refs=""
-              for r in $c; do refs+="${refs:+,}\"$r\""; done
+              IFS=' ' read -r -a list <<< "$c"
+              for r in ${list[@]+"${list[@]}"}; do refs+="${refs:+,}\"$r\""; done
               items+=("{\"n64\":\"$a\",\"images\":[$refs],\"unresolved\":$b}")
               ;;
             B) items+=("{\"n64\":\"$a\",\"size\":$b,\"big\":true}") ;;
@@ -731,7 +740,7 @@ kiz_os_list() {
 kiz_no_state() {
   local now
   kiz_now now
-  printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","status":"no_state","apps":0,"checked":0,"not_checked":0,"left64":[],"slow":[]}\n' \
+  printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"5","skip":"%s","started":"%s","ended":"%s","status":"no_state","apps":0,"checked":0,"not_checked":0,"left64":[],"slow":[]}\n' \
     "$KIZ_RUN" "$KIZ_SKIP_SUM" "$1" "$now"
 }
 
@@ -774,7 +783,7 @@ kiz_agent_main() {
   # one run at a time (a restart while it runs)
   if ! flock -n 9; then
     kiz_now now
-    printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","skipped":"running"}\n' \
+    printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"5","skip":"%s","started":"%s","ended":"%s","skipped":"running"}\n' \
       "$KIZ_RUN" "$KIZ_SKIP_SUM" "$started" "$now"
     return 0
   fi
@@ -782,7 +791,7 @@ kiz_agent_main() {
   [[ -r "$state/last" ]] && read -r last < "$state/last"
   if [[ "$last" =~ ^[0-9]+$ ]] && (( started >= last && started - last < KIZ_AGENT_EVERY )); then
     kiz_now now
-    printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","skipped":"hourly"}\n' \
+    printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"5","skip":"%s","started":"%s","ended":"%s","skipped":"hourly"}\n' \
       "$KIZ_RUN" "$KIZ_SKIP_SUM" "$started" "$now"
     return 0
   fi
@@ -861,7 +870,7 @@ kiz_agent_main() {
     [[ -n "$b64" ]] || continue
     slow_list+="${slow_list:+,}{\"app64\":\"$b64\",\"s\":$t}"
   done < <(for s in ${KIZ_SLOW[@]+"${KIZ_SLOW[@]}"}; do printf '%s\n' "$s"; done | sort -t $'\t' -k1,1rn | head -n 3)
-  printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"4","skip":"%s","started":"%s","ended":"%s","status":"%s","apps":%d,"checked":%d,"not_checked":%d,"left64":[%s],"slow":[%s]}\n' \
+  printf '{"kiz":"agent","v":"1","type":"done","run":"%s","agent":"5","skip":"%s","started":"%s","ended":"%s","status":"%s","apps":%d,"checked":%d,"not_checked":%d,"left64":[%s],"slow":[%s]}\n' \
     "$KIZ_RUN" "$KIZ_SKIP_SUM" "$started" "$(date +%s)" "$status" "$total" "$checked_now" $(( total - checked_now )) "$left_list" "$slow_list"
   return 0
 }

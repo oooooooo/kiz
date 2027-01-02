@@ -226,6 +226,7 @@ function shellWord(s) {
   return /^[A-Za-z0-9._@\/-]+$/.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`;
 }
 function secretScanCmd(asset, dir) {
+  if (/\p{C}/u.test(dir)) return "";   // pasted, a control character would act on the terminal (sources.printable)
   return asset === "kiz server" ? `./kiz scan kiz-server ${shellWord(dir)}` : "";
 }
 // an app's secrets on the page: tone (muted, ok, high), the words, and the command that looks (or "").
