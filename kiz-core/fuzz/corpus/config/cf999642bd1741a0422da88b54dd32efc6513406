@@ -1,0 +1,9 @@
+#
+[notify.channels.eams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#m-se"c]
+
+[[notify.routes]]
+category =["hearat", "maice"] 

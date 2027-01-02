@@ -1,0 +1,9 @@
+# kt^ 
+[notify.channels.tec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+[[notify.routes]]
+seve= ["hgh"]
+to = ["es-sec"]
+
+tr= []

@@ -1,0 +1,16 @@
+#ÿÿre›
+[general]
+si = "exayo"
+#l. ÿð
+lang = "jaÿÿÿ"
+#--
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [no$
+[[notify.routes]]
+category = ["herte"]   # d./notify)
+to = ["teams-sec"]
+
+# -z-

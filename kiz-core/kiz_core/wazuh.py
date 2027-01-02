@@ -39,6 +39,18 @@ NOT_INTRUSION = {"sca", "kiz_agent"}   # kiz_agent: the kiz agent's lines, kept 
 SELF_AGENT = "kiz-server"
 SELF_WATCHED_ELSEWHERE = {"low_diskspace"}
 ALERT_KEYS = ("wazuh.alert.level", "wazuh.alert")
+# Passwords guessed over SSH go to items of their own: a server open to the internet sends them all day, and their open
+# problem would stand in for every other alert of the level (no message, out of the card's lines).
+GUESS_KEYS = ("wazuh.guess.level", "wazuh.guess")
+QUEUED_KEYS = {*ALERT_KEYS, *GUESS_KEYS}   # kept and sent again when Zabbix refuses them
+GUESS_LEVELS = (10, 11)                    # lowest, highest: the High ones: a guessing rule raised to 12 stays Critical
+SSH_RULES = {"5703", "5705", "5712", "5719", "5720", "5763"}   # only sshd's lines fire these
+# sudo or su failing again and again fires these too: someone already on the server, which is no noise
+LOGIN_RULES = {"2502", "5551", "40111"}
+SSH_PROGRAMS = {"sshd", "sshd-session"}    # the second since OpenSSH 9.8
+CROWDSEC_RULE = "100520"                   # compose/wazuh-manager/kiz_rules.xml
+CROWDSEC_SSH = {"crowdsecurity/ssh-bf", "crowdsecurity/ssh-bf_user-enum",
+                "crowdsecurity/ssh-slow-bf", "crowdsecurity/ssh-slow-bf_user-enum"}
 # Seconds before each try again of alert values Zabbix refused (it refuses new items' values for about a minute after
 # `./kiz update`). Five tries end 15 minutes after the first: a value goes with its alert's own time, and later than
 # the triggers' 30 minutes (zabbix/wazuhmon.py WINDOW) it would only be history, never a problem.
@@ -56,8 +68,18 @@ def _field(alert: dict, part: str, key: str) -> str | None:
     return str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) and v != "" else None
 
 
+def _guesses_ssh(alert: dict, level: int) -> bool:
+    """Wazuh or CrowdSec says that logins over SSH fail again and again."""
+    if not GUESS_LEVELS[0] <= level <= GUESS_LEVELS[1]:
+        return False
+    rule = _field(alert, "rule", "id")
+    return (rule in SSH_RULES
+            or (rule in LOGIN_RULES and _field(alert, "predecoder", "program_name") in SSH_PROGRAMS)
+            or (rule == CROWDSEC_RULE and _field(alert, "data", "scenario") in CROWDSEC_SSH))
+
+
 def parse(line: str) -> dict | None:
-    """One alerts.json line -> {level, text, clock}; None for anything that is not an intrusion alert."""
+    """One alerts.json line -> {level, text, clock, guess (passwords guessed over SSH)}; None for anything that is not an intrusion alert."""
     try:
         a = json.loads(line)
         rule = a["rule"]
@@ -85,7 +107,7 @@ def parse(line: str) -> dict | None:
         clock = int(dt.datetime.strptime(a["timestamp"], "%Y-%m-%dT%H:%M:%S.%f%z").timestamp())
     except (KeyError, ValueError, TypeError):
         clock = int(time.time())
-    return {"level": level, "text": text[:1000], "clock": clock}
+    return {"level": level, "text": text[:1000], "clock": clock, "guess": _guesses_ssh(a, level)}
 
 
 def items_for(lines: list[str], min_level: int = MIN_LEVEL) -> list[dict]:
@@ -94,8 +116,9 @@ def items_for(lines: list[str], min_level: int = MIN_LEVEL) -> list[dict]:
     for line in lines:
         a = parse(line)
         if a and a["level"] >= min_level:
-            out.append({"host": HOST, "key": "wazuh.alert.level", "value": str(a["level"]), "clock": a["clock"]})
-            out.append({"host": HOST, "key": "wazuh.alert", "value": a["text"], "clock": a["clock"]})
+            level_key, text_key = GUESS_KEYS if a["guess"] else ALERT_KEYS
+            out.append({"host": HOST, "key": level_key, "value": str(a["level"]), "clock": a["clock"]})
+            out.append({"host": HOST, "key": text_key, "value": a["text"], "clock": a["clock"]})
     return out
 
 
@@ -758,7 +781,7 @@ def read_batch(tail: Tail, checks, state_path: Path, spool: Spool | None = None,
 
 def _alert_count(alerts: list[dict]) -> tuple[int, int, int]:
     """(how many alerts, the first one's clock, the last one's) of alert values."""
-    clocks = [it["clock"] for it in alerts if it["key"] == "wazuh.alert"]
+    clocks = [it["clock"] for it in alerts if it["key"] in (ALERT_KEYS[1], GUESS_KEYS[1])]
     return len(clocks), min(clocks, default=0), max(clocks, default=0)
 
 
@@ -804,8 +827,8 @@ def send_pending(pending: list[dict], spool, send=None, now=time.time, lost: lis
         return []
     t = now()
     notices = [it for it in pending if _is_notice(it)]
-    alerts = [it for it in pending if not _is_notice(it) and it["key"] in ALERT_KEYS]
-    beats = [it for it in pending if not _is_notice(it) and it["key"] not in ALERT_KEYS]
+    alerts = [it for it in pending if not _is_notice(it) and it["key"] in QUEUED_KEYS]
+    beats = [it for it in pending if not _is_notice(it) and it["key"] not in QUEUED_KEYS]
     due = [it for it in alerts if it.get("_next", 0) <= t]
     kept = [it for it in alerts if it.get("_next", 0) > t]
     batches = [("notice", b) for b in _batches(notices)] + [("beat", b) for b in _batches(beats)]
@@ -845,11 +868,11 @@ def send_pending(pending: list[dict], spool, send=None, now=time.time, lost: lis
     # the card shows the last reason only: older ones kept while Zabbix is away would pile up
     reasons = [it for it in kept if it["key"] == "kiz.forward.error"]
     kept = [it for it in kept if it["key"] != "kiz.forward.error"] + reasons[-1:]
-    waiting = sorted((it for it in kept if it["key"] in ALERT_KEYS), key=lambda it: it["clock"])   # pairs stay together
+    waiting = sorted((it for it in kept if it["key"] in QUEUED_KEYS), key=lambda it: it["clock"])   # pairs stay together
     if len(waiting) > KEEP_VALUES:
         dropped = waiting[:len(waiting) - KEEP_VALUES]
         _lost(lost, t, "dropped", dropped)
-        kept = [it for it in kept if it["key"] not in ALERT_KEYS] + waiting[len(dropped):]
+        kept = [it for it in kept if it["key"] not in QUEUED_KEYS] + waiting[len(dropped):]
     return kept
 
 
@@ -926,7 +949,7 @@ def run(server: str = "zabbix-server", port: int = 10051, rounds: int | None = N
             pending += heartbeat.items(forward_reason(error, waiting_reason(pending, lost, now())))
             sleep(INTERVAL)
     finally:
-        waiting = [it for it in pending if it["key"] in ALERT_KEYS and id(it) not in done]
+        waiting = [it for it in pending if it["key"] in QUEUED_KEYS and id(it) not in done]
         if waiting:   # in memory only: the read position has moved on (TODO.md: "sent" once Zabbix took them)
             log.warning("%s were not sent, or Zabbix had not answered yet: wazuh-forward stopped while they waited "
                         "for Zabbix", describe(waiting))

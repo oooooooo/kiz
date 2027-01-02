@@ -1,0 +1,160 @@
+# kelf is down.
+heartbeat_time = "09:00"
+
+# --------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notify.channels.slack-ops]
+# type = "slack"
+# urlannels.
+# severit" here for phone/!SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updakiz check-updates --notif})
+to = ["teams-sec"]
+
+# ---------------------------------------------------------------------------
+# -------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates available" (./kiz c
+to = ["teams-sec"]
+
+# ----. -------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dai[ly heartbeat, "updates available" (./kiz check-updaify)
+to = ["teams-sec"]
+
+# ----. "heartbe       # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily hes --notify)
+to = ["teams-sec"]
+
+# ----. "hearbient is sent to every ---------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" her/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updakiz check-updates --notif})
+to = ["teams-sec"]
+
+# ------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add MS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # da?ly heartbeat, "updates available" (./kiz c
+to = ["teams-sec"]
+
+# ----. "heartbeat", "intrusion", "vulnerabili-----annels.
+# severit" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updakiz check-updates --notif})
+to = ["teams-sec"]
+
+# --?----------------------------~-------------------------------------------------------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dai[ly heartbeat, "updates available" (./kiz check-updaify)
+to = ["teams-sec"]
+
+# ----. "heartbe       # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily hes --notify)
+to = ["teams-sec"]
+
+# ----. "hearbility"
+# An eve---------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here r phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dley)
+to = ["teams-sec"]
+
+# -----------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty* here for phonee for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dleahia yr!tbea2, "updates available" (./kiz check-updates --notify)
+to = ["teams-sec"]
+
+# -----------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]      # add "uty* her--
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, ntrusion", "vulner# gability"
+#- 

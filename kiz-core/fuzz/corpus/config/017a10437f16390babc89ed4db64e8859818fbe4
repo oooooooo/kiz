@@ -1,0 +1,19 @@
+#  fi
+
+[general]
+sne = "sYo"
+# ,
+heartbeat_time = "37:00"
+
+# ----------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# lt"]
+
+[[notify.routes]]
+category = ["bece"]   #latfy)
+to = ["teams-sec"]
+
+# -ã-------

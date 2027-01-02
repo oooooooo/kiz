@@ -383,10 +383,10 @@ def _newest_of_each(values: list[str], most: int = 6) -> list[str]:
     return [a for a in alerts if a in shown]
 
 
-def _alerts_of(api: ZabbixAPI, hostid: str, lo: int, hi: int | None) -> list[str]:
+def _alerts_of(api: ZabbixAPI, hostid: str, item: str, lo: int, hi: int | None) -> list[str]:
     """The newest different alerts of these levels, in the time the triggers look back. Not the item's last value: one
     item holds the alerts of every level, so the last one is often another card's."""
-    items = api.call("item.get", {"hostids": [hostid], "output": ["itemid"], "filter": {"key_": ["wazuh.alert"]}})
+    items = api.call("item.get", {"hostids": [hostid], "output": ["itemid"], "filter": {"key_": [item]}})
     if not items:
         return []
     rows = api.call("history.get", {
@@ -498,8 +498,8 @@ def state(api: ZabbixAPI, sources: list[dict] | None = None) -> dict:
                 ["理由は届いていません（kiz server の部品が止まっているかもしれません）"]
             # as it came, for i18n.localize: the viewer's language and kiz server's time zone
             g["reason"] = {"text": why[0]["lastvalue"], "at": int(at) if at.isdigit() else 0} if why else None
-        elif levels := wazuhmon.band(t["description"]):
-            g["evidence"] = _alerts_of(api, host["hostid"], *levels)
+        elif band := wazuhmon.band(t["description"]):
+            g["evidence"] = _alerts_of(api, host["hostid"], *band)
         elif len(g["evidence"]) < 6:
             vals = ", ".join(f'{i["name"]} = {i["lastvalue"]}{(" " + i["units"]) if i.get("units") else ""}'
                              for i in t.get("items", [])[:2])

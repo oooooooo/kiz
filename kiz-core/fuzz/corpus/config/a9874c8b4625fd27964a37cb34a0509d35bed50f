@@ -1,0 +1,65 @@
+# kelfwn.
+heartbeat_time = "19:00"
+
+# -------------------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [k-oğs]
+# type = "slack"
+# e for phone/SMS
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily hity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updtes --notify)
+to = ["teams-sec"]
+
+# --------------ng
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat, "updates]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS pagidg
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   #  "updates available" (./ki|ßœ—)
+to = ["teams-sec"]
+
+# -----ĞÒÒÒ---------------------------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["hearztbeat", "mainôtenance"]   # daily heartbeat,  chec)
+to = ["teams-sec"]
+
+# ---O-. "heartb   phone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # ÿÿÿÿÿÿÿÿÿ.rou]
+severity = ["critical"]
+to = ["teams-sec"]          # ad--------------#-

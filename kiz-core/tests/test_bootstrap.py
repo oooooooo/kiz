@@ -1,5 +1,6 @@
 import datetime
 import json
+import re
 import unittest
 
 from kiz_core.config import ConfigError, parse
@@ -1165,10 +1166,12 @@ class WazuhAlertsTest(unittest.TestCase):
 
     def test_trapper_items_only_accept_the_forwarder(self):
         items = {i["key_"]: i for i in self.api.items.values() if i["hostid"] == self.tid()}
-        self.assertEqual(set(items), {"wazuh.alert.level", "wazuh.alert", "kiz.agent.limit", "kiz.agent.lost",
+        self.assertEqual(set(items), {"wazuh.alert.level", "wazuh.alert", "wazuh.guess.level", "wazuh.guess",
+                                      "kiz.agent.limit", "kiz.agent.lost",
                                       "kiz.forward.alive", "kiz.forward.error"})
         self.assertTrue(all(i["type"] == 2 and i["trapper_hosts"] == "wazuh-forward" for i in items.values()))
         self.assertEqual((items["wazuh.alert.level"]["value_type"], items["wazuh.alert"]["value_type"]), (3, 4))
+        self.assertEqual((items["wazuh.guess.level"]["value_type"], items["wazuh.guess"]["value_type"]), (3, 4))
         self.assertEqual([items[k]["value_type"] for k in ("kiz.agent.limit", "kiz.forward.alive", "kiz.forward.error")],
                          [4, 3, 4])
         # kiz's own items are not Wazuh's intrusion alerts
@@ -1211,6 +1214,52 @@ class WazuhAlertsTest(unittest.TestCase):
         # no opdata (Zabbix shortens text there): the dashboard shows the items' full last values, text first
         self.assertTrue(all(t["expression"].startswith(f"length(last(/{self.wm.TEMPLATE}/wazuh.alert))") for t in trig))
         self.assertTrue(all(t["opdata"] == "" for t in trig))
+
+    def test_ssh_guessing_is_a_high_problem_of_its_own(self):
+        [t] = [t for t in self.api.triggers.values() if f"/{self.wm.TEMPLATE}/wazuh.guess" in t["expression"]]
+        self.assertEqual((t["description"], t["priority"]), ("Wazuh: repeated failed SSH logins", 4))
+        self.assertIn({"tag": "scope", "value": "security"}, t["tags"])
+        self.assertTrue(t["expression"].startswith(f"length(last(/{self.wm.TEMPLATE}/wazuh.guess))"))   # the message's text
+        self.assertNotIn("wazuh.alert", t["expression"])
+
+    def test_every_alert_problem_clears_when_alerts_stop(self):
+        # Zabbix computes max(...,30m) again only on a new value: a card stayed open until the next alert, and the next
+        # one sent no message. nodata() makes it compute the whole expression every 30 s (real Zabbix 8.0, 2027-01-02)
+        trig = [t for t in self.api.triggers.values() if {"tag": "source", "value": "wazuh"} in t["tags"]]
+        self.assertEqual(len(trig), 4)
+        for t in trig:
+            with self.subTest(t["description"]):
+                self.assertRegex(t["expression"], r"nodata\(/KIZ Wazuh alert checks/wazuh\.(alert|guess)\.level,30m\)=0")
+
+    def test_each_alert_problem_is_its_item_at_its_levels_while_alerts_come(self):
+        def want(item, *levels):
+            level = f"/KIZ Wazuh alert checks/{item}.level"
+            return " and ".join([f"length(last(/KIZ Wazuh alert checks/{item}))>0", f"nodata({level},30m)=0",
+                                 *(f"max({level},30m){x}" for x in levels)])
+        self.assertEqual({t["description"]: t["expression"] for t in self.api.triggers.values()
+                          if {"tag": "source", "value": "wazuh"} in t["tags"]},
+                         {"Wazuh: critical alert (level 12+)": want("wazuh.alert", ">=12"),
+                          "Wazuh: high alert (level 10-11)": want("wazuh.alert", ">=10", "<=11"),
+                          "Wazuh: repeated failed SSH logins": want("wazuh.guess", ">=10", "<=11"),
+                          "Wazuh: alert (level 7-9)": want("wazuh.alert", ">=7", "<=9")})
+
+    def test_an_update_from_an_older_kiz_changes_its_triggers_and_adds_the_new_one(self):
+        api, new = self.api, {}
+        for i, t in list(api.triggers.items()):   # back to what the kiz of 2027-01-02 left
+            if "wazuh.guess" in t["expression"]:
+                del api.triggers[i]
+            elif "nodata(/KIZ Wazuh alert checks/wazuh.alert" in t["expression"]:
+                new[i] = t["expression"]
+                t["expression"] = re.sub(r" and nodata\([^)]*\)=0", "", t["expression"])
+        for i, it in list(api.items.items()):
+            if it["key_"].startswith("wazuh.guess"):
+                del api.items[i]
+        self.assertEqual(len(new), 3)
+        for _ in range(2):   # and ./kiz update again
+            bootstrap.apply(api, parse(RAW, ENV), "pw", agent_psk=PSK, self_psk=SELF)
+            self.assertEqual({i: api.triggers[i]["expression"] for i in new}, new)   # the same triggers, changed
+            self.assertEqual(len([t for t in api.triggers.values() if "wazuh.guess" in t["expression"]]), 1)
+            self.assertEqual(len([t for t in api.items.values() if t["key_"].startswith("wazuh.guess")]), 2)
 
     def test_host_is_linked_and_rerun_creates_nothing_new(self):
         host = next(h for h in self.api.hosts.values() if h["host"] == "KIZ Wazuh alerts")

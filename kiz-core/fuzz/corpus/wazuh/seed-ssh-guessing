@@ -1,0 +1,1 @@
+{"timestamp":"2027-01-02T00:00:00.000+0000","rule":{"level":10,"id":"5551","description":"PAM: Multiple failed logins in a small period of time."},"agent":{"name":"web-01"},"predecoder":{"program_name":"sshd"},"data":{"srcip":"203.0.113.5"}}

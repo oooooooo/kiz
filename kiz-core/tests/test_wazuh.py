@@ -294,6 +294,80 @@ class ItemsTest(unittest.TestCase):
         self.assertTrue(items[1]["value"].startswith("L7 web-01"))
 
 
+def guess(rule="5712", level=10, program="sshd", scenario=None, src="203.0.113.5", agent="web-01",
+          ts="2026-11-06T01:21:16.288+0000"):
+    """An alerts.json line as Wazuh writes it for a password tried again and again (shapes seen on kiz server, 2027-01-02)."""
+    a = json.loads(alert(level, desc="guessing", agent=agent, rule=rule, srcip=src, ts=ts,
+                         groups=("kiz_crowdsec",) if scenario else ("syslog", "authentication_failures")))
+    if program:
+        a["predecoder"] = {"program_name": program}
+    if scenario:
+        a["data"]["scenario"] = scenario
+    return json.dumps(a)
+
+
+class SshGuessingTest(unittest.TestCase):
+    """Alerts of SSH passwords being guessed come all day on a server open to the internet: they go to items of their
+    own, so their card does not stand in for every other intrusion alert of the level (kiz server, 2026-12-28 to
+    2027-01-01: one card open for four days, one message)."""
+
+    def keys(self, line):
+        return [i["key"] for i in wazuh.items_for([line], min_level=7)]
+
+    GUESS = ["wazuh.guess.level", "wazuh.guess"]
+    OTHER = ["wazuh.alert.level", "wazuh.alert"]
+
+    def test_ssh_guessing_goes_to_its_own_items_with_the_same_text(self):
+        lines = {f"rule {r}": guess(r) for r in ("5703", "5705", "5712", "5719", "5720", "5763", "5551", "2502", "40111")}
+        lines |= {f"rule {r}, no program named": guess(r, program=None) for r in ("5712", "5719", "5720", "5763")}
+        lines |= {f"rule {r}, sshd of OpenSSH 9.8": guess(r, program="sshd-session") for r in ("5551", "2502", "40111")}
+        lines["a rule's number as a number"] = guess(5712)
+        lines |= {s: guess("100520", program=None, scenario=f"crowdsecurity/{s}")
+                  for s in ("ssh-bf", "ssh-bf_user-enum", "ssh-slow-bf", "ssh-slow-bf_user-enum")}
+        for name, line in lines.items():
+            with self.subTest(name):
+                self.assertEqual(self.keys(line), self.GUESS)
+                level, text = wazuh.items_for([line])
+                self.assertEqual(level["value"], "10")
+                self.assertRegex(text["value"], r"^L10 web-01 rule \d+: guessing \(from 203\.0\.113\.5\)$")
+
+    def test_only_the_high_levels_are_set_apart(self):
+        for scenario, rule in ((None, "5712"), ("crowdsecurity/ssh-bf", "100520")):
+            for level, want in ((9, self.OTHER), (10, self.GUESS), (11, self.GUESS), (12, self.OTHER)):
+                with self.subTest(rule=rule, level=level):
+                    self.assertEqual(self.keys(guess(rule, level=level, scenario=scenario)), want)
+
+    def test_every_ssh_scenario_of_crowdsec_kiz_installs_is_set_apart(self):
+        rules = (Path(__file__).resolve().parents[2] / "compose" / "wazuh-manager" / "kiz_rules.xml").read_text()
+        scenarios = set(re.findall(r"crowdsecurity/ssh[\w-]*", rules))
+        self.assertGreaterEqual(len(scenarios), 4)
+        for s in scenarios:
+            with self.subTest(s):
+                self.assertEqual(self.keys(guess("100520", program=None, scenario=s)), self.GUESS)
+
+    def test_what_is_not_ssh_guessing_stays_with_the_other_alerts(self):
+        odd = json.loads(guess("5551"))
+        odd["predecoder"] = ["sshd"]
+        lines = {
+            "sudo's password guessed on the server": guess("5551", program="sudo"),
+            "su's password guessed on the server": guess("2502", program="su"),
+            "no program named": guess("5551", program=None),
+            "a program that only starts like sshd": guess("2502", program="sshd-other"),
+            "another service's failures counted together": guess("40111", program="sudo"),
+            "another CrowdSec scenario of SSH": guess("100520", program=None, scenario="crowdsecurity/ssh-cve"),
+            "a program of another shape": json.dumps(odd),
+            "guessed, then a login that worked": guess("40112", level=12),
+            "a guessing rule raised to critical": guess("5712", level=12),
+            "one connection's too many tries": guess("5758", level=8),
+            "CrowdSec: a web server probed": guess("100520", program=None, scenario="crowdsecurity/http-probing"),
+            "another rule's scenario field": guess("100510", program=None, scenario="crowdsecurity/ssh-bf"),
+            "Falco: a file in /etc written": guess("100510", program=None),
+        }
+        for name, line in lines.items():
+            with self.subTest(name):
+                self.assertEqual(self.keys(line), self.OTHER)
+
+
 def kiz_line(data, agent_id="005", agent="kiz-server", alert_id="1793928076.1", rule="100500", level=3,
              groups=("kiz_agent",), ts="2026-11-16T01:00:00.000+0000"):
     """An alerts.json line of kiz's rules: what the kiz agent printed is under data (Wazuh's JSON decoder)."""
@@ -1006,7 +1080,7 @@ class FakeZabbix(socketserver.ThreadingTCPServer):
         self.server_close()
 
 
-ALERT_KEYS = set(wazuh.ALERT_KEYS)
+ALERT_KEYS = {"wazuh.alert.level", "wazuh.alert", "wazuh.guess.level", "wazuh.guess"}
 T0 = 1_800_000_000.0                 # 2027-01-15 08:00:00 UTC
 NEAR_T0 = "2027-01-15T08:00:05.000+0000"
 
@@ -1062,7 +1136,8 @@ class ZabbixRefusesForAWhileTest(unittest.TestCase):
     @staticmethod
     def tries(got, text):
         """When the alert's text was sent, and whether Zabbix took that request whole."""
-        return [(t, failed == 0) for t, data, failed in got for v in data if v["key"] == "wazuh.alert" and text in v["value"]]
+        return [(t, failed == 0) for t, data, failed in got for v in data
+                if v["key"] in ("wazuh.alert", "wazuh.guess") and text in v["value"]]
 
     @staticmethod
     def values(got, key):
@@ -1076,6 +1151,26 @@ class ZabbixRefusesForAWhileTest(unittest.TestCase):
         [took] = [data for _, data, failed in got if failed == 0 and any("rootkit" in v["value"] for v in data)]
         self.assertEqual([(v["key"], v["value"]) for v in took][:1], [("wazuh.alert.level", "12")])   # in one request
         self.assertEqual({v["clock"] for v in took}, {int(T0) + 5})        # the alert's own time
+
+    def test_ssh_guessing_zabbix_refused_goes_again_like_any_alert(self):
+        # right after the ./kiz update that makes its items, Zabbix refuses their values for about a minute
+        refused = lambda data: refused_alerts(data) if self.clock[0] < T0 + 65 else 0
+        got = self.forward(refused, rounds=30, lines_at={1: [guess(ts=NEAR_T0)]})
+        self.assertEqual([t for t, _, _ in self.values(got, "wazuh.guess")], [T0 + 70])
+        [took] = [data for _, data, failed in got if failed == 0 and any(v["key"] == "wazuh.guess" for v in data)]
+        self.assertEqual([v["key"] for v in took], ["wazuh.guess.level", "wazuh.guess"])
+        reasons = [v for _, v, _ in self.values(got, "kiz.forward.error")]
+        self.assertTrue(any("1 Wazuh alert of 2027-01-15" in r for r in reasons), reasons)
+
+    def test_guessing_refused_with_another_alert_does_not_hold_up_the_next_alert(self):
+        # just after ./kiz update Zabbix may take the old items' values and refuse the new ones': part of a request
+        refused = lambda data: sum(v["key"].startswith("wazuh.guess") for v in data) if self.clock[0] < T0 + 65 else 0
+        got = self.forward(refused, rounds=30, lines_at={
+            1: [guess(ts=NEAR_T0), alert(10, desc="kiz: Falco: first", rule="100510", ts=NEAR_T0)],
+            2: [alert(10, desc="kiz: Falco: second", rule="100510", ts=NEAR_T0)]})
+        self.assertEqual(self.tries(got, "Falco: second"), [(T0 + 20, True)])
+        self.assertEqual(self.tries(got, "guessing")[-1], (T0 + 70, True))
+        self.assertEqual(self.tries(got, "Falco: first")[-1], (T0 + 70, True))
 
     def test_an_alert_refused_five_times_is_given_up_and_kiz_says_so_until_its_problem_shows(self):
         with self.assertLogs(wazuh.log, "WARNING") as logs:
@@ -1314,11 +1409,11 @@ class ZabbixRefusesForAWhileTest(unittest.TestCase):
 
     def test_alerts_waiting_when_kiz_server_stops_the_forwarder_are_named_in_the_log(self):
         self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))
-        with self.assertLogs(wazuh.log, "WARNING") as logs:
-            self.forward(refused_alerts, rounds=None, stop_at=3,
-                         lines_at={1: [alert(12, desc="rootkit found", ts=NEAR_T0)]})
-        self.assertTrue([line for line in logs.output if re.search(r"\b1 Wazuh alert of 2027-01-15\b.*not sent", line)],
-                        logs.output)
+        for line in (alert(12, desc="rootkit found", ts=NEAR_T0), guess(ts=NEAR_T0)):
+            with self.subTest(line=line), self.assertLogs(wazuh.log, "WARNING") as logs:
+                self.forward(refused_alerts, rounds=None, stop_at=3, lines_at={1: [line]})
+                self.assertTrue([x for x in logs.output if re.search(r"\b1 Wazuh alert of 2027-01-15\b.*not sent", x)],
+                                logs.output)
 
 
 class SendPendingRetryTest(unittest.TestCase):

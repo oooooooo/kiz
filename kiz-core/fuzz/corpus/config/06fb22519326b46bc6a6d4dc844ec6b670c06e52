@@ -1,0 +1,5 @@
+[notify.channels.ec]
+e =["ht", ""]
+T=[ "-s"]
+o =[""]
+re=[]

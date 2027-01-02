@@ -1,6 +1,7 @@
 import shlex
 import tempfile
 import re
+import subprocess
 import time
 import unittest
 from pathlib import Path
@@ -297,6 +298,50 @@ class WazuhEvidenceTest(unittest.TestCase):
         [g] = collect.state(api)["groups"]
         self.assertEqual(g["kind"], "security")
         return g["evidence"]
+
+    def test_ssh_guessing_and_another_intrusion_are_two_cards_each_with_its_own_alerts(self):
+        guess = "L10 web-01 rule 5712: sshd: brute force trying to get access to the system (from 203.0.113.5)"
+        falco = "L10 web-01 rule 100510: kiz: Falco: Write below etc"
+        now = int(time.time())
+        rows = [{"itemid": "8", "clock": str(now - n), "value": guess} for n in range(2000)] + \
+               [{"itemid": "7", "clock": str(now - 900), "value": falco}]
+        sec = [{"tag": "scope", "value": "security"}, {"tag": "source", "value": "wazuh"}]
+        high, own = "Wazuh: high alert (level 10-11)", "Wazuh: repeated failed SSH logins"
+        api = FakeAPI([host(1)], [prob(1, "20", "4", high), prob(2, "21", "4", own)],
+                      [trig("20", high, [1], tags=sec), trig("21", own, [1], tags=sec)],
+                      items=[{"itemid": "7", "key_": "wazuh.alert"}, {"itemid": "8", "key_": "wazuh.guess"}], history=rows)
+        cards = {g["title"]: g for g in collect.state(api)["groups"]}
+        self.assertEqual({t: g["evidence"] for t, g in cards.items()}, {high: [falco], own: [guess]})
+        self.assertEqual({(g["kind"], g["level"]) for g in cards.values()}, {("security", "high")})
+
+    def test_the_ssh_guessing_card_says_how_to_see_a_login_and_stop_passwords(self):
+        since = 1767312000   # 2026-01-02 00:00 UTC
+        g = runbook.guidance("security", "Wazuh: repeated failed SSH logins", "KIZ Wazuh alerts", False, since=since)
+        said = [f"{s['text']} {s['cmd']}" for s in g["steps"]]
+        # in this order: every server first; a key that works before passwords stop, and again after (no lock-out)
+        order = ["from:'2026-01-01T23:30:00.000Z'", f"--since=@{since - 1800} | grep Accepted", "sudo sshd -T", "sudo grep -RinE",
+                 "-o ControlPath=none -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no",
+                 "sudoedit", "sudo sshd -t && ", "もう一度"]
+        at = [next((i for i, x in enumerate(said) if word in x), None) for word in order]
+        self.assertNotIn(None, at, said)
+        self.assertEqual(at, sorted(set(at)))
+        self.assertIn("元に戻し", said[at[-1]])
+        self.assertTrue(all(s.get("source") for s in g["steps"] if s["cmd"].startswith("sudo")))
+        self.assertNotRegex(" ".join(s["text"] for s in g["steps"]).replace("KIZ_WAZUH_ADMIN_PASSWORD", "") + g["next"] + g["verify"],
+                            "(?i)zabbix|wazuh")
+
+    def test_the_ssh_guessing_card_finds_every_line_that_lets_a_password_in(self):
+        # tried with a real sshd on Ubuntu 24.04, Debian 12 and Rocky 9 (2027-01-02): a password got in by each
+        g = runbook.guidance("security", "Wazuh: repeated failed SSH logins", "KIZ Wazuh alerts", False)
+        [find] = [s["cmd"] for s in g["steps"] if s["cmd"].startswith("sudo grep")]
+        lets = ["PasswordAuthentication yes", "  PasswordAuthentication 'yes'", '\tpasswordauthentication="yes"',
+                "  ChallengeResponseAuthentication yes", "KbdInteractiveAuthentication yes",
+                "  AuthenticationMethods publickey,password"]   # a key and a password: "no" would lock this user out
+        other = ["#PasswordAuthentication yes", "PasswordAuthentication no", "PubkeyAuthentication yes"]
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "sshd_config").write_text("\n".join(lets + other) + "\n")
+            out = subprocess.run(["bash", "-c", find.replace("sudo ", "").replace("/etc/ssh", d)], capture_output=True, text=True)
+        self.assertEqual([x.split(":", 2)[2] for x in out.stdout.splitlines()], lets)
 
     def test_the_evidence_is_the_alerts_of_the_cards_own_level(self):
         # a brute force at level 10, and the card showed the level 7 that came after it
