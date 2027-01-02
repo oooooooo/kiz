@@ -165,9 +165,9 @@ elif (( rc != 0 )); then
   warn_cmd "kiz could not check whether kiz's filter is in the Filebeat settings of kiz server's Wazuh (its Wazuh did not answer). Whether kiz server's parts run:" "./kiz status"
 fi
 # Wazuh keeps the first rule of an ID it reads (and only warns): a rule of the user's with kiz's IDs is lost, or kiz's
-taken="$(./kiz exec -T wazuh.manager sh -c "grep -lE 'id[[:space:]]*=[[:space:]]*[^0-9](10050[01]|100510|100520)[^0-9]' /var/ossec/etc/rules/*.xml | grep -vx /var/ossec/etc/rules/kiz_rules.xml || true" 2>/dev/null)" || taken=""
+taken="$(./kiz exec -T wazuh.manager sh -c "grep -lE 'id[[:space:]]*=[[:space:]]*[^0-9](10050[01]|10051[0-8]|100520)[^0-9]' /var/ossec/etc/rules/*.xml | grep -vx /var/ossec/etc/rules/kiz_rules.xml || true" 2>/dev/null)" || taken=""
 if [[ -n "$taken" ]]; then
-  warn "These rule files on kiz server's Wazuh use the rule IDs 100500, 100501, 100510 or 100520, which kiz's rules use (Wazuh keeps only the first rule of an ID it reads): ${taken//$'\n'/ } Give those rules other IDs (Wazuh's IDs for your own rules: 100000 to 120000)."
+  warn "These rule files on kiz server's Wazuh use the rule IDs 100500, 100501, 100510 to 100518 or 100520, which kiz's rules use (Wazuh keeps only the first rule of an ID it reads): ${taken//$'\n'/ } Give those rules other IDs (Wazuh's IDs for your own rules: 100000 to 120000)."
 fi
 # kiz server's own kiz agent: its Wazuh agent was set up by a line from before the kiz agent
 # (kiz-agent-reported prints its answer: docker exec exits 1 for a stopped kiz-core too. unknown, or no answer:

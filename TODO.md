@@ -393,14 +393,15 @@
       - RHEL 系の台（`/var/log/httpd`、`sshd` の journal）を実機で確かめる
     - 対象サーバの Falco（`scripts/falco-agent-setup.sh`。Wazuh エージェントがファイルを読み、kiz の規則 100510 が High の警告にする）の残り
       - 7 つ目の規則（kiz のフォルダへの書き込み）を入れる。今は 6 つ
-      - パッケージを入れると「User mgmt binaries」が出る（2026-12-16、docker.io を apt で入れたとき 13 件）。パッケージの道具（dpkg、apt）からの呼び出しを例外にするかを、ふだんの運用で数日確かめて決める
+      - `scripts/falco-agent-setup.sh` の `curl --retry 3` は、ダウンロードの途中で接続が切れたとき（curl の終了コード 56）にやり直さない（2027-01-02 に CI が 1 回失敗した）。ほかの `scripts/*-agent-setup.sh` も見る
+      - パッケージの更新のうち、まだ High で通知されるもの：更新が起動し直したサービスが `/etc` に書くとき（systemd の下で動くので `dpkg` が親にいない。例：`multipathd`）、`systemd-sysusers` で利用者を足すパッケージを初めて入れるとき（「Read sensitive file untrusted」が 2 件。例：`systemd-resolved`）、RHEL 系の `dnf`・`rpm`（実体が `python3` などで、パスだけでは見分けられない）
       - Falco の知らせを、Wazuh の「level 10-11」のカードではなく、Falco の規則ごとのカード（何が起きたか、やること）にする
       - `./kiz remove <対象>` が Falco も外す（今は外す手順が無い）
       - RHEL 系と arm64 の対象サーバで確かめる。BTF が無いカーネル（古い RHEL 8 など）では、行が止まって理由を出すだけ
       - CrowdSec の行で直した次のものを、Falco の行にも入れる
         - 戻すとき（`kiz_falco_undo`）が `set -e` のままで、途中のコマンドの失敗で止まる
         - 戻すときに、有効・動いているかと、Wazuh エージェントが動いていたかを別々に戻さない
-        - `./kiz scan` は `systemctl is-active` だけを見るので、Falco の版や規則を変えても、動いている台には行をまた出さない（CrowdSec の `kiz-stamp` と同じものを足す）
+        - `./kiz scan` は、Falco が動いているかと、kiz の規則のファイルに `proc.aexepath[7]` があるかだけを見るので、Falco の版やほかの規則を変えても、動いている台には行をまた出さない（CrowdSec の `kiz-stamp` と同じものを足す）
       - `./kiz update` の規則の番号の確かめ（`scripts/update.sh`）が、`id=` と値のあいだに改行がある書き方を見逃す。また、manager が答えないときを「重なりなし」と区別しない
       - 本物の Wazuh エージェントと manager を使うテスト（知らせが届く、台の名前、重さ、回したあとも届く）が無い。今は開発用 EC2 で手で確かめている
       - 長く動かしたときの Falco のメモリと CPU を測る（2026-12-16 に、2 台目の EC2 で約 5 分動かしたとき、systemd の `MemoryCurrent` が 45 MB、CPU が 5 分で 7.6 秒）

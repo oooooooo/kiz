@@ -124,6 +124,24 @@ class FalcoLineTest(unittest.TestCase):
         rules = self.target.sh("cat /opt/kiz-falco/rules.d/90-kiz_exceptions.yaml").stdout
         self.assertEqual(rules.count("(proc.exepath startswith /var/ossec/bin/ and container.id = host)"), 2)
 
+    def test_a_write_by_a_packages_install_says_dpkg_by_its_path_and_a_persons_does_not(self):
+        # kiz server's rules 100511-100517 keep a package's event without telling it, by the ancestors' real paths:
+        # here the program that writes is two levels under dpkg, as the packages' scripts run them
+        self.target.line()
+        package, person = (f"kizcp{uuid.uuid4().hex[:6]}" for _ in range(2))
+        self.target.sh(f"""set -e; cp /bin/cp /usr/local/bin/{package}; cp /bin/cp /usr/local/bin/{person}
+            mkdir -p /tmp/p/DEBIAN; printf 'Package: kizp\\nVersion: 1\\nArchitecture: all\\nMaintainer: x\\nDescription: x\\n' > /tmp/p/DEBIAN/control
+            printf '#!/bin/sh\\nsh -c "{package} /etc/hostname /etc/kiz-pkg; true"\\n' > /tmp/p/DEBIAN/postinst; chmod 755 /tmp/p/DEBIAN/postinst
+            dpkg-deb -b /tmp/p /tmp/p.deb; dpkg -i /tmp/p.deb
+            sh -c '{person} /etc/hostname /etc/kiz-person; true'""")
+        def ancestors(program):
+            [e, *_] = self.target.events(program) or [None]
+            self.assertIsNotNone(e, f"no event of {program}")
+            self.assertEqual(e["rule"], "Write below etc")
+            return [e["output_fields"].get(f"proc.aexepath[{n}]") for n in range(1, 8)]
+        self.assertIn("/usr/bin/dpkg", ancestors(package))
+        self.assertNotIn("/usr/bin/dpkg", ancestors(person))
+
     def test_only_the_rules_kiz_chose_are_on(self):
         self.target.line()
         # "Read sensitive file trusted after startup" is in the stable rules and off in kiz's choice

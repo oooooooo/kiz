@@ -1184,6 +1184,18 @@ elif ! $local_scan; then
   elif r 'cat /etc/systemd/system/kiz-falco.service 2>/dev/null' | grep '/var/log/kiz-falco/' >/dev/null; then
     warn "Falco on $host writes its events to /var/log/kiz-falco, where kiz server no longer takes them from (on Ubuntu, other accounts than root may change that folder): run its line again."
     lacking+=(falco)
+  else   # a Falco from before 2027-01-02 does not say what ran a program (docs/decisions.md 91.)
+    rc=0
+    falco_rules="$(r 'cat /opt/kiz-falco/rules.d/90-kiz_exceptions.yaml 2>/dev/null')" || rc=$?
+    if (( rc == 255 )); then   # what came before the connection dropped says nothing
+      warn "could not check how Falco on $host is set up (ssh failed). Falco runs there."
+    elif (( rc != 0 )); then
+      warn "the settings of Falco on $host are missing, or your user there cannot read them (/opt/kiz-falco/rules.d/90-kiz_exceptions.yaml): run its line again, which writes them so that kiz can check them."
+      lacking+=(falco)
+    elif [[ "$falco_rules" != *'proc.aexepath[7]'* ]]; then
+      warn "Falco on $host is set up by an older kiz: kiz server cannot tell what apt and dpkg write there from what a person writes, and tells both. Run its line again."
+      lacking+=(falco)
+    fi
   fi
   # CrowdSec (docs/decisions.md 83. and 84.): the same, after the Wazuh agent's line. CrowdSec's own Linux build is
   # for x86_64 only, so no line for another CPU type

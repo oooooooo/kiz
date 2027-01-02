@@ -13,6 +13,10 @@
   reads from /var/lib/kiz-falco/events.json (a file only root writes). Only that whole path: another log with the same
   shape is no Falco event. Level 10 (High: a card, and a message): kiz turns on only the rules whose scenes it wants
   told (docs/decisions.md 83.). Checked on the dev EC2's manager 4.14 on 2026-12-16 with Falco 0.45.2.
+  100511-100517: the same event by a program dpkg started, up to 7 levels down (a package's install or update): kept,
+  not told (docs/decisions.md 91.). By the ancestors' real paths on the host only: an attacker chooses a program's
+  name, a file's name and what /usr/bin/dpkg is in a container. One rule each: Wazuh has no "any of these fields".
+  100518: the Collector's renewal (scripts/otel-agent-setup.sh) writes its new certificate: kept, not told.
 
   100520: CrowdSec's alerts on a target (scripts/crowdsec-agent-setup.sh): a JSON line per alert, from
   /var/lib/kiz-crowdsec/alerts/alerts.json (only root and CrowdSec's user write there), with the scenario's name and the attacker's address (srcip),
@@ -44,6 +48,63 @@
     <field name="rule">^User mgmt binaries$|^Write below etc$|^Adding ssh keys to authorized_keys$|^Terminal shell in container$|^Read sensitive file untrusted$|^Launch Ingress Remote File Copy Tools in Container$</field>
     <location type="pcre2">^\([A-Za-z0-9._-]+\) any->/var/lib/kiz-falco/events\.json$</location>
     <description>kiz: Falco: $(rule)</description>
+  </rule>
+  <rule id="100511" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[1]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100512" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[2]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100513" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[3]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100514" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[4]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100515" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[5]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100516" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[6]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100517" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^User mgmt binaries$|^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.proc.aexepath[7]">^/usr/bin/dpkg$</field>
+    <description>kiz: Falco: $(rule), by a package dpkg installs or updates</description>
+  </rule>
+  <rule id="100518" level="3">
+    <if_sid>100510</if_sid>
+    <field name="rule">^Write below etc$</field>
+    <field name="output_fields.container.id">^host$</field>
+    <field name="output_fields.user.name">^kiz-otel$</field>
+    <field name="output_fields.fd.name">^/etc/kiz-otel/tls/</field>
+    <description>kiz: Falco: $(rule), by the renewal of this server's kiz certificate</description>
   </rule>
 </group>
 

@@ -42,9 +42,9 @@ KIZ_FALCO_RULES=(
   "Launch Ingress Remote File Copy Tools in Container"
 )
 
-# what each event says: the program, its parent and grandparent, the user, the file and the container; never a
-# command line
-KIZ_FALCO_OUTPUT='file=%fd.name evt_type=%evt.type user=%user.name user_uid=%user.uid user_loginuid=%user.loginuid process=%proc.name proc_exepath=%proc.exepath parent=%proc.pname gparent=%proc.aname[2] terminal=%proc.tty container_id=%container.id container_name=%container.name container_image_repository=%container.image.repository'
+# what each event says: the program, its parent and grandparent, the user, the file, the container and the paths of the
+# programs above it (kiz server's rules 100511-100517 look for dpkg there); never a command line
+KIZ_FALCO_OUTPUT='file=%fd.name evt_type=%evt.type user=%user.name user_uid=%user.uid user_loginuid=%user.loginuid process=%proc.name proc_exepath=%proc.exepath parent=%proc.pname gparent=%proc.aname[2] terminal=%proc.tty container_id=%container.id container_name=%container.name container_image_repository=%container.image.repository ancestor1=%proc.aexepath[1] ancestor2=%proc.aexepath[2] ancestor3=%proc.aexepath[3] ancestor4=%proc.aexepath[4] ancestor5=%proc.aexepath[5] ancestor6=%proc.aexepath[6] ancestor7=%proc.aexepath[7]'
 
 # kiz_here_name: this machine's host name as the scan reads it: the full name, or the short one when the full one is
 # localhost (/etc/hosts "127.0.0.1 localhost app01" makes hostname -f say localhost even after hostnamectl)
@@ -271,6 +271,9 @@ YAML
       printf -- '- rule: "%s"\n  output: >-\n    %s | %s\n  override:\n    output: replace\n' "$r" "$r" "$KIZ_FALCO_OUTPUT"
     done
   } > "$new/rules.d/90-kiz_exceptions.yaml"
+  # ./kiz scan reads them as the ssh user (they hold no secret); a strict umask closed them
+  chmod 0755 "$new/rules.d"
+  chmod 0644 "$new/falco.yaml" "$new/rules.d/90-kiz_exceptions.yaml"
 }
 
 # kiz_falco_block_ok: kiz-falco's block in ossec.conf is one whole pair of marks, in that order, each alone on its
