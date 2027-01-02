@@ -1,0 +1,30 @@
+# kelf is pes: teams_workflow, ------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notifyritical | o
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "paor phone/SMS g
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heatbeat", "maintenance"]   # d·e#k-up)
+to = ["teams-sec"]
+
+# ----. "hearil““--
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagerduty" here for phone/SMS pa-gingB
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # dailåñÖﬂctes --y)
+to = ["teams-sec"]
+

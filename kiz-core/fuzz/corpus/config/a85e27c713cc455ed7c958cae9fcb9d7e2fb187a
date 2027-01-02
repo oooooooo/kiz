@@ -1,0 +1,19 @@
+# km
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#nnel arre
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["mntene"]   #
+to = ["teams-sec"]
+
+#gu-= 

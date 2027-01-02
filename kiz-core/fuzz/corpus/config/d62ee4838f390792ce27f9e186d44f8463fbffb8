@@ -1,0 +1,38 @@
+# on", "vul------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [no--------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "pagephone/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["hearintenance"]   # daily heartbeat, "updotify)
+to = ["teams-sec"]
+
+# ---# -------------
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]          # add "p/SMS paging
+
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeat", "maintenance"]   # daily heartbeat
+to = ["teams-sec"]
+
+# ------ms-sec"]
+
+[[notify.routes]]
+category = ["heÿÿÿÿÿÿÿÿÿÿÿÿartbeat", "maintenance"]   # daily heartbea che
+to = ["teams-sec"]
+
+# ------

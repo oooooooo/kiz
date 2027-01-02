@@ -1,0 +1,1 @@
+{ "labels": { "alertname": "KizDiskSpaceLow","severity": "high", "mountpoint": "/?"}, "tar":"2213T"}

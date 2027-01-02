@@ -1,0 +1,8 @@
+# 
+[notify.channels.m-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#ms-c
+[[notify.routes]]
+category = []

@@ -1,0 +1,11 @@
+{"alert":"1795741200.1","at":+795741200.0,"name":"kiz-serÿÿÿÿÿÿÿÿta":{"kiz":"agent","v":"1","type":"host","run":"d9c03d6911c3b5a9","uptime":null,"kernel64":"Ni44LjAtMTAxNS1hd3M=","reboot":"unknownainers":[],"more":"false"}}
+{"alert":"1795741200.2","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"os","run":"d9c03d6911c3b5a9","status":"none24949c511344eVSUCguSE0utgIyFBSKEjNzihU0LPQM9Yw1uQC9Icp5HwAAAA=="}}
+{"alert":"1795741200.4","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"files","run":"d9c03d6911c3b5a9","kg":"7f76606d8260dc48","app":"f09fe88676911c3b5a9","app":"f09fe88679916fb5","n64":"R2VtZmlsZS5sb2Nr","sha":"124949c51134442cfd7acc9855b644none","files":[]}}
+{"alert":"1337734718.3","at":179574120,"n.00ame":"kiz-server","data":{"kiz":"agent","v":"1","type":"file","run":"d9c03d6911c3b5a4","app":"f09fe88679916fb5","n64":","files":[]}}
+{"alert":"17957412ver","data":{"kiz":"agent","v":"1","typeŸ":"file","run":"d9c03d6911c3b5a9","aatus":"none","files":[]}}
+{"alert":"17957412ver","data":{"kiz":"ag›‘‹ÝÓÝ‰Ø:"1","type":"file","run":"d9c03d6911c3b5a9","app":"f09fe88679916fb5","n64":"R2VtZmlsZS5sb2Nr","sha":"124949c51134442cfd7acc9855b6440eert":"1337734718.3","at":179574123b5a9","st´tus":"none","files":[]}}
+{"alert":"17957412ver","data":{"kiz":"agent","v":"1","typeŸ":"file","run":"d9c03d6911c3b5a9","aatus":"none","files":[]}}
+{"alert":"17957412ver","data":{"kiz":"agent","v":"1","type":"file","run":"d9c03d6911c3b5a9","app":"f09fe88679916fb5","n64":"R2VtZmlsZS5sb2Nr","sha":"124949c51134442cfd7acc9855b6440e08c9","status":"none","files":[]}}
+{"alert":"19ee5f3c14ba6740a4e7925","of":"1"}]}}
+{"alert":"1795741200.5","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"clean","run":"d9c03d6911c3b5a9","kg":"7f76606d8260dc48","status":"ok","part":"1","of":"1","apps64":["L3RtcC90bXA4ejFfdWJmNS9yb290L3Nydi9zaG9w"]}}
+{"alert":"1795741200.6","at":1795741200.0,"name":"kiz-server","data":{"kiz":"agent","v":"1","type":"done","run":"d9c03d6911c3b5a9","agent":"4","skip":"e3b0c44298fc1c14","started":"1797524800","ended":"1797524801","status":"ok","apps":"1","checked":"1","not_checked":"0","left64":[],"slow":[{"app64":"L3RtcC90bXA4ejFfdWJmNS9yb290L3Nydi9zaG9w","s":"0"}]}}

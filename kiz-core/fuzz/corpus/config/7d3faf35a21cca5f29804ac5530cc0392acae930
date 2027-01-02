@@ -1,0 +1,13 @@
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+#«õ
+[[notify.routes]]
+severity = ["high"]
+to = ["teams-sec"]
+
+[[notify.routes]]
+category = ["heartbeaa"]   # t
+to = ["teams-sec"]
+# guage: ( J

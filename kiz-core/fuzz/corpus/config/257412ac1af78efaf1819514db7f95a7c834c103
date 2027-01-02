@@ -1,0 +1,16 @@
+# ki--------------
+[notify.channels.teams-sec]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [notifck-o-
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]       # addÿ---3-
+[[notify.routes]]
+severity = ["critical"]
+to = ["teams-sec"]      #%ing
+
+[[notify.routes]]
+severity = ["high"]
+to = ["tb", "maintenance"]   # dai----)--------
