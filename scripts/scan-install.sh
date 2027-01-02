@@ -56,7 +56,7 @@ source scripts/lib/target-ssh.sh
 # shellcheck source=scripts/lib/kiz-server.sh
 source scripts/lib/kiz-server.sh
 # the secrets' variables, never exported (a value assigned to a variable the caller exported stays exported)
-unset p key
+unset p key more
 
 host="$1" target_hostname="$2" sock="$3"
 again="./kiz scan $(printf '%q' "$host")"
@@ -206,7 +206,17 @@ if [[ "$sudo_says" == asks ]]; then
   trap 'restore_tty; exit 130' INT TERM HUP
   stty -echo <&5 2> /dev/null || true   # before the question: read -s hides only what is typed after it has started
   printf '%s' "sudo password of $user on $host (asked here on this PC; kiz gives it only to sudo on $host): " >&5
-  IFS= read -r -s p <&5 || { printf '\n' >&5; stop "no password was typed, so nothing was changed on $host."; }
+  while :; do   # a second at a time: bash leaves a Ctrl-C that comes just before read waits until read ends
+    rc=0
+    began=$SECONDS
+    more=""   # bash 3.2 leaves it as it was after a second with nothing
+    IFS= read -r -s -t 1 more <&5 || rc=$?
+    p+="$more"   # what was typed in the second is not given again
+    # bash 3.2 (macOS) says 1 for a second with nothing, as for the end of the input
+    if (( rc > 128 || (rc && BASH_VERSINFO[0] < 4 && SECONDS > began) )); then continue; fi
+    (( rc == 0 )) || { printf '\n' >&5; stop "no password was typed, so nothing was changed on $host."; }
+    break
+  done
   restore_tty
   printf '\n' >&5
 fi
