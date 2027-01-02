@@ -17,6 +17,8 @@ usage() { echo "usage: ./kiz server ssh|tunnel|status|logs [part...]" >&2; exit 
 
 # shellcheck source=scripts/lib/kiz-server.sh
 source scripts/lib/kiz-server.sh
+# shellcheck source=scripts/lib/remote-quote.sh
+source scripts/lib/remote-quote.sh
 target="$(kiz_server_name)" || exit 1
 dir="${KIZ_SERVER_DIR:-kiz}"
 
@@ -30,8 +32,8 @@ fi
 # Goes into a command the server's shell runs: quoted, except a leading ~/ (the home folder there)
 # shellcheck disable=SC2088  # the ~ is for the server's shell, not this one
 if [[ "$dir" == "~" ]]; then qdir="~"
-elif [[ "$dir" == "~/"* ]]; then qdir="~/$(printf '%q' "${dir#\~/}")"
-else qdir="$(printf '%q' "$dir")"; fi
+elif [[ "$dir" == "~/"* ]]; then qdir="~/$(kiz_remote_quote "${dir#\~/}")"
+else qdir="$(kiz_remote_quote "$dir")"; fi
 
 # A Host with LocalForward (README's `Host kiz`, the block ./kiz install prints) would open the screens' ports on
 # every ssh to it: a second ssh, while `ssh kiz` holds them, would fail. Only the tunnel forwards.
@@ -79,7 +81,7 @@ case "$cmd" in
     ;;
   logs)
     services=""
-    if [[ $# -gt 0 ]]; then services=" $(printf '%q ' "$@")"; services="${services% }"; fi
+    if [[ $# -gt 0 ]]; then services=" $(kiz_remote_quote "$@")"; fi
     exec ssh "${noforward[@]}" -t "$target" "cd $qdir && ./kiz logs -f --tail 100$services"
     ;;
 esac

@@ -16,7 +16,7 @@ KIZ_CORE = Path(__file__).resolve().parents[1]
 REPO = KIZ_CORE.parent
 ALL = ["access", "agent_files", "config", "crowdsec_inputs", "crowdsec_scan", "crowdsec_target_name",
        "crowdsec_wazuh_block", "falco_wazuh_block", "kiz_agent_set", "metrics", "otel_inputs", "otlp_gateway",
-       "scan_install", "wazuh", "wazuh_from_pc", "wazuh_installed"]
+       "remote_quote", "scan_install", "wazuh", "wazuh_from_pc", "wazuh_installed"]
 VERSIONS = "ATHERIS_VERSION=3.1.0\nZIZMOR_VERSION=1.0.0\n"
 
 

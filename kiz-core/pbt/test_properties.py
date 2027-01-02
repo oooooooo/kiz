@@ -5,12 +5,13 @@ import json
 import string
 import unittest
 
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from kiz_core.dashboard import collect
 from kiz_core import agent_files, config, otlp_gateway, wazuh
 from kiz_core.dashboard import access
+from fuzz import fuzz_remote_quote
 
 NAME_CHARS = string.ascii_letters + string.digits + "._-"
 
@@ -130,6 +131,19 @@ class AccessTokensTest(unittest.TestCase):
     @given(st.binary(max_size=512))
     def test_a_part_reads_back_to_its_bytes(self, data):
         self.assertEqual(access._b64(base64.urlsafe_b64encode(data).rstrip(b"=").decode()), data)
+
+
+class RemoteQuoteTest(unittest.TestCase):
+    """scripts/lib/remote-quote.sh: words for a command another machine's shell reads."""
+
+    # any bytes, and the ones a shell or bash itself reads in a special way more often
+    WORDS = st.lists(st.one_of(st.sampled_from([b"'", b"\\", b"\t", b"\n", b"$", b"`", b";", b"=", b"\x01", b"\x7f", b"\xff", b"\xe6"]),
+                               st.integers(1, 255).map(lambda n: bytes([n]))), max_size=12).map(b"".join)
+
+    @settings(max_examples=60, deadline=None)   # each starts three shells
+    @given(WORDS, WORDS)
+    def test_any_word_comes_back_from_bash_and_dash_as_it_was(self, a, b):
+        fuzz_remote_quote.one(a + b"\0" + b)
 
 
 class RetryListTest(unittest.TestCase):
