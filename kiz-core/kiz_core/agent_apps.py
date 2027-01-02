@@ -20,15 +20,15 @@ import os
 import re
 import shutil
 import stat
-import unicodedata
 from pathlib import Path, PurePosixPath
 
 from . import agent_files, agent_hosts, agent_os, wazuh
 from .sca import ASSET_OF
 from .scan_status import KIZ_AGENT_VERSION
+from .sources import printable
 
 # the kiz agents whose app files are of the form kiz-core scans (3: the apps only; 4: and the OS list)
-APPS_AGENTS = ("3", KIZ_AGENT_VERSION)
+APPS_AGENTS = ("3", "4", KIZ_AGENT_VERSION)
 
 log = logging.getLogger(__name__)
 
@@ -58,8 +58,7 @@ def _id(*parts) -> str:
 def _shown(text: str) -> bool:
     """Whether a name the server sent can be put on a card, in a notification and a terminal as it is: no control,
     format, private or surrogate character (a newline, an escape, a right-to-left override), and not too long."""
-    return bool(text) and len(text) <= PATH_MAX and not any(
-        unicodedata.category(c)[0] == "C" or c == "�" for c in text)
+    return bool(text) and len(text) <= PATH_MAX and printable(text) and "�" not in text
 
 
 def _real_dir(path: Path) -> bool:

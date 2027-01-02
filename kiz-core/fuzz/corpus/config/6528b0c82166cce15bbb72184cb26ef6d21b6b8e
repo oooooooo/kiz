@@ -1,0 +1,9 @@
+
+[notify.channels.ves-]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+ #
+[notify.channels.sla]
+#.teamsec]
+type= "teams_workflow"
+url = "${TEAMS_SEC_URL}"

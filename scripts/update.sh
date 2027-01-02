@@ -183,6 +183,7 @@ case "$said" in
   kiz-reported=old) said="is an older version that does not look for secret values" ;;
   kiz-reported=older) said="is an older version that does not send whether the server needs a restart, nor its containers" ;;
   kiz-reported=nofiles) said="is an older version whose apps' lock files kiz server does not check" ;;
+  kiz-reported=settings) said="was set up by an older kiz, without this one's security settings" ;;
   kiz-reported=noos) said="is an older version that does not send the OS package list" ;;
   kiz-reported=cannot:no_scanner) said="could not look for secret values: Betterleaks is not installed (the line could not download it from github.com)" ;;
   kiz-reported=cannot:bad_hash) said="could not look for secret values: its files changed after the line put them there" ;;

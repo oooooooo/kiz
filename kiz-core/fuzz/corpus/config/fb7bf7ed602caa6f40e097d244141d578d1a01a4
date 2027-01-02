@@ -1,0 +1,5 @@
+#
+[notify.channels.ts-sec]
+ype = "${TEAMS_SEC_URL}"
+t= "${P_RO_E}"
+

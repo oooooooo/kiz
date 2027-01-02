@@ -196,7 +196,7 @@ class KizAgentTest(AgentRun):
         from kiz_core.scan_status import KIZ_AGENT_VERSION
         self.app("srv/a", {"go.sum": "x"})
         _, lines = self.run_agent()
-        self.assertEqual((self.of(lines, "done")[0]["agent"], KIZ_AGENT_VERSION), ("4", "4"))
+        self.assertEqual((self.of(lines, "done")[0]["agent"], KIZ_AGENT_VERSION), ("5", "5"))
         _, lines = self.run_agent()                                      # skipped (at most once an hour) too
         self.assertEqual((self.of(lines, "done")[0]["skipped"], self.of(lines, "done")[0]["agent"]), ("hourly", KIZ_AGENT_VERSION))
         self.assertEqual(len(set(__import__("re").findall(r'"agent":"([^"]*)"', AGENT.read_text()))), 1)   # every form of it
@@ -888,6 +888,40 @@ class AppFilesTest(AgentRun):
         [h] = self.of(lines, "files")
         self.assertEqual((h["status"], h["files"]), ("odd_output", []))
         self.assertEqual(len(self.of(lines, "done")), 1)
+
+    def test_what_the_owner_s_side_changes_after_it_was_checked_is_not_sent(self):
+        # a process of the owner may keep the output file open: here it writes over the first line while it is checked
+        ok = base64.b64encode(b"Gemfile.lock").decode()
+        gz = base64.b64encode(gzip.compress(b"GEM\n")).decode()
+        pre = (f"KIZ_FILES_CHILD='printf \"F\\t{ok}\\t{gz}\\nE\\t0\\n\"'\n" r"""
+kiz_isolate() {
+  # what the owner leaves running, with the output file still open
+  ( for _ in $(seq 500); do [ -e "$R/tmp/checked" ] && break; sleep 0.02; done
+    printf 'F\tFORGED' 1<> /proc/self/fd/1; : > "$R/tmp/written" ) &
+  shift 3; timeout -s KILL 60 env -i PATH="$PATH" "$@"
+}
+eval "checked_$(declare -f kiz_b64)"
+kiz_b64() {
+  : > "$R/tmp/checked"
+  for _ in $(seq 500); do [ -e "$R/tmp/written" ] && break; sleep 0.02; done
+  checked_kiz_b64 "$@"
+}""")
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        r, lines = self.run_agent(pre=pre)
+        self.assertNotIn("FORGED", r.stdout)
+        self.assertEqual([self.path(f["n64"]) for f in self.of(lines, "file")], ["Gemfile.lock"])
+
+    def test_an_image_reference_is_never_read_as_a_file_pattern(self):
+        # the names in the folder the kiz agent runs in would be sent as images
+        docker = base64.b64encode(b"Dockerfile").decode()
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        folder = Path(self.tmp.name) / "cwd"
+        folder.mkdir()
+        (folder / "secretname").write_text("")
+        r, lines = self.run_agent(pre=f"cd '{folder}'; KIZ_FILES_CHILD='printf \"D\\t{docker}\\t0\\t*\\nE\\t0\\n\"';")
+        self.assertNotIn("secretname", r.stdout)
+        [h] = self.of(lines, "files")
+        self.assertEqual(h["status"], "odd_output")
 
     def test_what_the_owner_s_side_writes_is_capped(self):
         # a file kiz agent reads back as root: its size is limited, and more than that is not a whole look

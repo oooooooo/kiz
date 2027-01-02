@@ -158,6 +158,7 @@
 | `verify_sha256` | ハッシュが合わなければ動かない | 改ざんの守りに使う |
 | 権限を下げる、ネットワークを切る | `unshare -n setpriv` で利用者 1000 になり、ネットワークも使えない | 方針 A |
 | 配る設定（agent.conf） | 標準では root しか読めないファイルを読ませて送らせられた | `agent.remote_conf=0` |
+| active response（2027-01-02、Wazuh v4.14.10 のソース `src/os_execd/config.c`・`src/client-agent/receiver.c`。実機では試していない） | 標準では有効で、`agent.remote_conf=0` でも命令は届く。`<disabled>` は `ossec.conf` の最初の値が使われる | 先頭に `<disabled>yes</disabled>` のブロックを書く |
 | syscollector から組み直した `/var/lib/dpkg/status`（2026-11-15、この PC の Ubuntu 24.04、Trivy 0.76.1） | 本物の status と、パッケージ 1006 件（ソースのパッケージ名と版まで）、脆弱性の全部が一致。`/etc/os-release` と `/etc/lsb-release` が無いと、Trivy は OS を見分けず何も出さない（どちらも本物を写して試した） | 66.：Debian 系は status を組み直す。os-release と lsb-release は syscollector の OS の情報から作る |
 | syscollector から作った SBOM（2026-11-15、Rocky Linux 9.4 のコンテナに Wazuh のエージェント 4.14.9、Trivy 0.76.1） | rpm の行は、版に epoch が付き（`1:3.0.7-27.el9`）、ソースのパッケージ名が無い（`source` は空白 1 つ）。名前、epoch、版、arch から CycloneDX（`pkg:rpm/rocky/<名前>@<版>?arch=…&epoch=…&distro=rocky-9.4` と、OS の部品）を作り、`trivy sbom` にかけると、本物の rpm のデータベースの `trivy rootfs` と脆弱性 446 件（修正版のある High 228、Critical 1）が一致。違いは署名の鍵の `gpg-pubkey` の 2 行だけ | 66.：RPM 系は SBOM |
 | command wodle の JSON の行（2026-11-15、開発用 EC2 の manager 4.14.9 と、コンテナのエージェント） | 行の JSON はすべて `data` の下に入り、行に `agent`・`location`・`rule`・`decoder` を書いても、アラートの台・場所・規則は変わらない。場所は `command_<tag>`、規則の `<location>->command_kiz-agent$</location>` で wodle の行だけを拾え、同じ形の行をログのファイルに書くと別の規則になった。`no_full_log` で `full_log` が消える。JSON の数は文字列で届く（`1` が `"1"`） | 32. の A で足りる。66. |

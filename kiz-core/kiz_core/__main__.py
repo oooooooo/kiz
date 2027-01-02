@@ -368,7 +368,7 @@ def _secrets_skip(args) -> list[str] | None:
 
 def cmd_kiz_agent_reported(args) -> int:
     """./kiz update and ./kiz scan <target>: whether the agent <name> (agent_control -l on stdin) has its kiz agent's
-    report, printed as kiz-reported=ok | never | stale:<hours> | old | older | nofiles | noos | cannot:<status> | skip | not-connected | unknown (the reports could not be
+    report, printed as kiz-reported=ok | never | stale:<hours> | old | older | nofiles | noos | settings | cannot:<status> | skip | not-connected | unknown (the reports could not be
     read). The exit status says only that it answered: docker exec exits 1 for a stopped kiz-core too."""
     import time
     from pathlib import Path

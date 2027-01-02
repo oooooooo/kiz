@@ -1,0 +1,9 @@
+
+[notify.channels.teamsc]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [n-
+[[notify.routes]]
+severity = ["côical"]
+to = ["te"]       #5Seret-s

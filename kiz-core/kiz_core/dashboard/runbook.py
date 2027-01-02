@@ -84,7 +84,9 @@ def _down(description: str, host: str, self_host: bool, login: str = "") -> dict
     }
 
 
-_FS = re.compile(r"FS \[(.+)\]: ")   # greedy: a disk name may itself contain "]"
+# greedy: a disk name may itself contain "]: " or a line break; but not into the next "FS [": a card of two problems of a
+# disk names it twice
+_FS = re.compile(r"FS \[((?:(?!FS \[).)+)\]: ", re.S)
 
 
 def _mount_point(description: str, self_host: bool) -> str:
@@ -97,12 +99,16 @@ def _mount_point(description: str, self_host: bool) -> str:
 
 
 def _disk(description: str, host: str, self_host: bool) -> dict:
-    mp = shlex.quote(_mount_point(description, self_host))   # -x: stay on that disk, so start on it
+    path = _mount_point(description, self_host)
+    # the server says the name: one that is no path could be an option (find -delete), whatever the quotes
+    known = path.startswith("/")
+    mp = shlex.quote(path)   # -x: stay on that disk, so start on it
     steps = [
-        step("どこが増えているかを確かめます。", f"sudo du -xh {mp} --max-depth=3 2>/dev/null | sort -h | tail -20", sources.KIZ),
+        step("どこが増えているかを確かめます。", f"sudo du -xh {mp} --max-depth=3 2>/dev/null | sort -h | tail -20", sources.KIZ)
+        if known else step("ディスクごとの使用率を確かめます。", "df -h; df -i", sources.DF),
         step("古いシステムログを減らします。", "sudo journalctl --vacuum-size=500M", sources.JOURNALCTL),
     ]
-    if "inode" in description.lower():   # full of small files, not of bytes
+    if known and "inode" in description.lower():   # full of small files, not of bytes
         steps.insert(0, step("ファイルの数が多い場所を確かめます（ファイル 1 つにつき inode を 1 つ使います）。",
                              f"sudo find {mp} -xdev -printf '%h\\n' 2>/dev/null | sort | uniq -c | sort -n | tail -20", sources.KIZ))
     if self_host:

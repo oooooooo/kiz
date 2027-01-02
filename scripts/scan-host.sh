@@ -335,11 +335,19 @@ facts="os=$os_name"$'\n'"$facts"
 # the target's host name, as read above: the lines run there stop on any other machine (KIZ_TARGET_HOSTNAME)
 # None, or localhost (which every machine is, the PC too; the full name localhost falls back to the short name
 # there, as kiz_here_name in the setup scripts does): no line is given (add_agents says how to set one)
+facts="$(no_control "$facts")"
 target_hostname_read="$(awk '/^hostname=/ && !d {sub(/^hostname=/, ""); print; d = 1}' <<< "$facts")"
 target_hostname="$target_hostname_read"
 if [[ ! "$target_hostname" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ || "$target_hostname" == localhost* ]]; then
   target_hostname=""
 fi
+
+# The name and the place shown on the dashboard must be valid UTF-8 (JSON); reading uses the real bytes.
+utf8() { printf '%s' "$1" | python3 -c 'import sys; sys.stdout.write(sys.stdin.buffer.read().decode("utf-8", "replace"))'; }
+# the same for the screen: what a terminal would act on, or a character that reorders the text shown (the target's
+# users choose the names), is a _. Not every invisible one: an emoji in a folder's name may hold a joiner
+shown_name() { printf '%s' "$1" | python3 -c 'import sys, unicodedata
+sys.stdout.write("".join("_" if unicodedata.category(c) == "Cc" or unicodedata.bidirectional(c) in ("LRE", "RLE", "PDF", "LRO", "RLO", "LRI", "RLI", "FSI", "PDI") else c for c in sys.stdin.buffer.read().decode("utf-8", "replace")))'; }
 
 # The apps: under each folder given, every folder with a lock file within 6 levels is an app of its own, sub-projects too (merged
 # into the outer app, their version files and the folders the outer app skips would be lost). A folder of
@@ -364,7 +372,7 @@ if (( ${#roots[@]} )); then
   (( ${#roots[@]} == ${#typed[@]} )) || die "could not read the folders on $host"
   for i in "${!typed[@]}"; do
     t="${typed[$i]%/}"   # a trailing / names the same folder ("/" itself stays "/")
-    [[ "${t:-/}" == "${roots[$i]}" ]] || echo "    ${typed[$i]} is ${roots[$i]} on $host" >&2
+    [[ "${t:-/}" == "${roots[$i]}" ]] || echo "    $(shown_name "${typed[$i]}") is $(shown_name "${roots[$i]}") on $host" >&2
   done
   if (( ${#skips[@]} )); then
     resolve "${skips[@]}" > "$work/skips" || die "could not read the folders on $host"
@@ -373,7 +381,7 @@ if (( ${#roots[@]} )); then
   fi
   for folder in ${skips[@]+"${skips[@]}"}; do   # skipping what was asked for would hide all of it
     for root in "${roots[@]}"; do
-      [[ "${root%/}/" != "$folder/"* ]] || die "--skip $folder would skip all of $root, the folder to scan. Name a folder inside it."
+      [[ "${root%/}/" != "$folder/"* ]] || die "--skip $(shown_name "$folder") would skip all of $(shown_name "$root"), the folder to scan. Name a folder inside it."
     done
   done
   # runs on $host (or here for kiz server itself); the folders are quoted, the rest is fixed text.
@@ -397,7 +405,7 @@ if (( ${#roots[@]} )); then
   if ! r "$find_cmd" > "$work/found" 2> "$work/find.err" &&
      { $local_scan || grep -qv "Permission denied$" "$work/find.err"; }; then
     echo "kiz scan: some folders on $host could not be read, so nothing was scanned:" >&2
-    sed 's/^/  /' "$work/find.err" >&2
+    no_control "$(cat "$work/find.err")" | sed 's/^/  /' >&2
     if $local_scan; then
       echo "Make them readable for $(id -un), or scan the folders around them instead, then run again." >&2
     else
@@ -415,7 +423,7 @@ if (( ${#roots[@]} )); then
   $local_scan || ssh_user="$(ssh -G -- "$host" 2>/dev/null | awk '$1 == "user" {u = $2} END {print u}')" || ssh_user=""
   if ! python3 - "$work/found" "$work/apps.list" "$work/denied.txt" "$work/unread.list" "$host" "$ssh_user" \
       "$($local_scan && echo local || echo host)" "${roots[@]}" -- ${skips[@]+"${skips[@]}"} <<'PY'
-import os, re, shlex, sys
+import os, re, shlex, sys, unicodedata
 found_f, apps_f, denied_f, unread_f, host, user, kind, *rest = sys.argv[1:]
 cut = rest.index("--")   # no folder is "--": ./kiz scan refuses names starting with -
 roots, given_skips = rest[:cut], rest[cut + 1:]
@@ -438,18 +446,20 @@ if kind == "host":   # a folder given with no lock file stays one app, so the sc
 apps.discard(b"/")
 open(apps_f, "wb").write(b"".join(a + b"\0" for a in sorted(apps)))
 
-def show(b):  # for the screen: no control characters from the target, and UTF-8 (a broken name is no error)
-    return re.sub(r"[\x00-\x1f\x7f]", "?", b.decode("utf-8", "replace"))
+BIDI = ("LRE", "RLE", "PDF", "LRO", "RLO", "LRI", "RLI", "FSI", "PDI")
+def show(b):  # for the screen: what shown_name replaces (the same rule), and UTF-8 (a broken name is no error)
+    return "".join("?" if unicodedata.category(c) == "Cc" or unicodedata.bidirectional(c) in BIDI else c
+                   for c in b.decode("utf-8", "replace"))
 def ok_name(x):
     return x if re.fullmatch(r"[A-Za-z0-9._-]{1,32}", x) else "?"
 lines = []
 if kind == "local" and denied:   # kiz server itself: this machine; "no apps there" would drop their problems
-    lines.append("E\t" + "; ".join(f"{show(d[3])} ({ok_name(d[0])}:{ok_name(d[1])}, mode {d[2]})" for d in denied))
+    lines.append("E\t" + "; ".join(f"{show(d[3])} ({ok_name(d[0])}:{ok_name(d[1])}, mode {ok_name(d[2])})" for d in denied))
 denied = [d for d in denied if kind == "host"]
 # not read: kiz server keeps the apps it has under them (findings.merge_host)
 open(unread_f, "wb").write(b"".join((d[3].rstrip(b"/") or b"/") + b"\0" for d in denied))   # / stays /
 for d in [d for d in denied if (d[3].rstrip(b"/") or b"/") in roots]:
-    lines.append(f"W\t{show(d[3])} itself was not checked: it is {ok_name(d[0])}:{ok_name(d[1])}, mode {d[2].zfill(3)}, and "
+    lines.append(f"W\t{show(d[3])} itself was not checked: it is {ok_name(d[0])}:{ok_name(d[1])}, mode {ok_name(d[2]).zfill(3)}, and "
                  f"{user or 'the SSH user'} (the SSH user) cannot open it. Give a folder that user can open, or let it "
                  f"open this one, then scan again:")
     lines.append(f"C\t./kiz scan {shlex.quote(host)} <folder>")
@@ -479,7 +489,7 @@ for top in tops:
     # the parent, when it is inside a folder asked for and neither is nor holds an app; else each folder
     whole = any(top != r and inside(top, r) for r in roots) and not any(inside(a, top) for a in apps)
     skips = [top] if whole else [d[3] for d in group_d]
-    cmd = "" if any(b"\n" in x for x in skips) else \
+    cmd = "" if any(show(x) != x.decode("utf-8", "replace") for x in [*skips, *roots, *map(os.fsencode, given_skips)]) else \
         f"./kiz scan {shlex.quote(host)} {again} " + " ".join(f"--skip {shlex.quote(os.fsdecode(x))}" for x in skips)
     try:
         cmd.encode()
@@ -487,7 +497,7 @@ for top in tops:
         cmd = ""
     them = "it" if len(skips) == 1 else "them"
     how = (":" if cmd else f" by giving ./kiz scan {shlex.quote(host)} the same folders with --skip and {them} "
-           "(the names cannot be printed as a command to copy: a line break, or not UTF-8).")
+           "(the names cannot be printed as a command to copy: a line break or another control character, or not UTF-8).")
     lines.append(f"W\t{n} folder{'s' if n > 1 else ''} under {show(top)} {'were' if n > 1 else 'was'} not checked: "
                  f"{show(first)} is {owner}:{group}, mode {mode.zfill(3) if m is not None else '?'}, and {why}. If an app "
                  f"(a lock file) is in there, let {who} open it. If it holds only data (a container's, for example), "
@@ -539,19 +549,18 @@ app_skips() {
   [[ -z "$expr" ]] || printf '\\(%s \\) -prune -o ' "$expr"
 }
 
-# The name and the place shown on the dashboard must be valid UTF-8 (JSON); reading uses the real bytes.
-utf8() { printf '%s' "$1" | python3 -c 'import sys; sys.stdout.write(sys.stdin.buffer.read().decode("utf-8", "replace"))'; }
 apps_json="{}" used=$'\n'
 for dir in "${args[@]}"; do
+  dir_shown="$(shown_name "$dir")"
   # one name per app: two repos called "kiz" (different owners) get their parent's name in front
-  name="$(utf8 "$(basename "$dir")")"
+  name="$(shown_name "$(basename "$dir")")"
   name="${name#"${name%%[!.]*}"}"   # no leading dots: apps/*/ would skip it (.site -> site)
   name="${name:-app}"
-  [[ "$used" != *$'\n'"$name"$'\n'* ]] || name="$(utf8 "$(basename "$(dirname "$dir")")")-$name"
+  [[ "$used" != *$'\n'"$name"$'\n'* ]] || name="$(shown_name "$(basename "$(dirname "$dir")")")-$name"
   base="$name" n=2
   while [[ "$used" == *$'\n'"$name"$'\n'* ]]; do name="$base-$n"; n=$((n + 1)); done
   used+="$name"$'\n'
-  echo "==> $host: app $name ($dir)" >&2
+  echo "==> $host: app $name ($dir_shown)" >&2
   mkdir -p "$work/apps/$name"
   # Only lock / version files and Docker build files (Dockerfile, compose), never source code.
   # Each sub-project is an app of its own, so an app's lock and version files are its top folder's only
@@ -601,14 +610,14 @@ for dir in "${args[@]}"; do
     r "cd $(kiz_remote_quote "$dir") && LC_ALL=C find . $(app_skips "$dir")\( -name node_modules -o -name .git \) -prune \
       -o -type d \( -name .env $bl_skipd\) -printf '%p\\0' -prune -o -type d \( ! -readable -o ! -executable \) -prune" \
       > "$work/skipped-named" ||
-      die "could not list the folders of app $name ($dir) that the secret scan skips for their name, so nothing was sent; its earlier results are kept"
+      die "could not list the folders of app $name ($dir_shown) that the secret scan skips for their name, so nothing was sent; its earlier results are kept"
     while IFS= LC_ALL=C read -r -d '' f; do printf '%s\0' "${dir%/}/${f#./}" >> "$work/unread-secrets.list"; done < "$work/skipped-named"
   fi
   status=0
   r "$collect" | unpack "$work/apps/$name" app "$name" || status=$?
   [[ ! -e "$work/refused" ]] || exit 1
   if (( status )); then
-    echo "kiz scan: could not read every file of app $name ($dir), so nothing was sent; its earlier results are kept" >&2
+    echo "kiz scan: could not read every file of app $name ($dir_shown), so nothing was sent; its earlier results are kept" >&2
     exit 1
   fi
   # what the Docker files search could not open (deeper than discovery reaches; a compose file root keeps 0600):
@@ -624,7 +633,7 @@ for dir in "${args[@]}"; do
     -o -type f -size -1024k \( -iname 'Dockerfile*' -o -iname '*.dockerfile' -o -iname 'Containerfile*' -o -iname 'docker-compose*.yml' \
     -o -iname 'docker-compose*.yaml' -o -iname 'compose*.yml' -o -iname 'compose*.yaml' \) ! -readable -printf 'F%p\\0'" \
     > "$work/unreadable-docker" ||
-    die "could not list the folders of app $name ($dir) that the Docker files search could not open, so nothing was sent; its earlier results are kept"
+    die "could not list the folders of app $name ($dir_shown) that the Docker files search could not open, so nothing was sent; its earlier results are kept"
   n_docker=0 first=""
   while IFS= LC_ALL=C read -r -d '' f; do
     kind="${f:0:1}" f="${dir%/}/${f:3}"   # D./x -> <dir>/x
@@ -645,11 +654,11 @@ for dir in "${args[@]}"; do
   if [[ -z "$(find "$work/apps/$name" -maxdepth 4 -type f \( -name Gemfile.lock -o -name package-lock.json -o -name yarn.lock \
        -o -name pnpm-lock.yaml -o -name go.sum -o -name 'requirements*.txt' -o -name poetry.lock -o -name Pipfile.lock \
        -o -name uv.lock -o -name composer.lock -o -name Cargo.lock \) -print -quit)" ]]; then
-    warn "app $name ($dir): no lock file, so its libraries are not checked (kiz reads lock files, never the code)"
+    warn "app $name ($dir_shown): no lock file, so its libraries are not checked (kiz reads lock files, never the code)"
     echo "    kiz reads: requirements*.txt, Gemfile.lock, package-lock.json, yarn.lock, pnpm-lock.yaml, go.sum, composer.lock," >&2
     echo "               poetry.lock, Pipfile.lock, uv.lock, Cargo.lock (none found within 6 folders down)" >&2
     echo "    Python programs whose libraries were installed with pip: on $host, run this, then scan again:" >&2
-    if [[ "$dir" == *[[:cntrl:]]* ]]; then   # cannot be copied from a terminal
+    if [[ "$(utf8 "$dir")" != "$dir_shown" ]]; then   # cannot be copied from a terminal
       cmd_err "pip freeze > requirements.txt"
       echo "    Run it inside that app's folder (cd there first): the folder's name holds a control character, so kiz does not put it in the command" >&2
     else
@@ -663,7 +672,7 @@ for dir in "${args[@]}"; do
     # Only the place and the rule are kept (--redact). A failed scan stops everything: storing "none
     # found" would drop the secrets found before.
     if [[ "$dir" == *[,\"]* ]]; then
-      echo "kiz scan kiz-server: WARN: secrets in $name not checked (a , or \" in its folder name: $dir)" >&2
+      echo "kiz scan kiz-server: WARN: secrets in $name not checked (a , or \" in its folder name: $dir_shown)" >&2
     else
       mkdir -p "$work/secrets"
       # --oom-score-adj: when memory runs out, the kernel stops this scan first, not kiz itself
@@ -675,7 +684,7 @@ for dir in "${args[@]}"; do
           --redact --no-banner --no-color --max-target-megabytes 1 --exit-code 0 --ignore-gitleaks-allow --report-format json \
           --report-path "/out/app-$name.json" \
           > "$work/betterleaks.log" 2>&1; then
-        echo "kiz scan kiz-server: the secret scan of $name ($dir) failed, so nothing was sent; its earlier results are kept:" >&2
+        echo "kiz scan kiz-server: the secret scan of $name ($dir_shown) failed, so nothing was sent; its earlier results are kept:" >&2
         tail -5 "$work/betterleaks.log" >&2
         exit 1
       fi
@@ -1075,6 +1084,9 @@ elif ! $local_scan; then
             lacking+=(wazuh) ;;
           kiz-reported=noos)
             warn "the kiz agent of $host is an older version that does not send the OS package list. ./kiz scan $host sets it up again."
+            lacking+=(wazuh) ;;
+          kiz-reported=settings)
+            warn "the agents of $host were set up by an older kiz, without this one's security settings. ./kiz scan $host sets them up again."
             lacking+=(wazuh) ;;
           kiz-reported=stale:*)
             warn "no report from the kiz agent of $host for ${said#kiz-reported=stale:} hours (it runs once a day). ./kiz scan $host sets it up again."

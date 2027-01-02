@@ -162,6 +162,7 @@ LC_ALL=C; export LC_ALL
 # shellcheck disable=SC2016  # $(...) runs on $host, in the ssh user's shell there
 facts="$(kiz_ssh "$sock" "$host" < /dev/null 'bash -c "$(echo '"$(printf '%s' "$ask" | gzip -9nc | base64 | tr -d '\n')"' | base64 -d | gunzip)"')" ||
   stop "could not ask $host whether it can be set up (ssh failed, above), so nothing was changed on it."
+facts="$(no_control "$facts")"
 sudo_says="$(fact "$facts" sudo)"
 user="$(ssh -G -- "$host" 2> /dev/null | awk '$1 == "user" {u = $2} END {print u}')" || user="the ssh user"
 case "$sudo_says" in
@@ -236,8 +237,8 @@ else
 fi
 remote="$(printf '%s' "$wrapper" | gzip -9nc | base64 | tr -d '\n')"
 
-# shown <line>: a line $host sent, without what a terminal would act on (escape sequences)
-shown() { printf '%s\n' "${1//[$'\001'-$'\010'$'\013'-$'\037'$'\177']/}" >&2; }
+# shown <line>: a line $host sent, on the screen
+shown() { printf '%s\n' "$(no_control "$1")" >&2; }
 # wait_for <word> <seconds>: reads $host's lines until "<word> <nonce>" (0), its end (1) or <seconds> from the call
 # (2: lines that keep coming do not make it longer); other lines are shown
 wait_for() {

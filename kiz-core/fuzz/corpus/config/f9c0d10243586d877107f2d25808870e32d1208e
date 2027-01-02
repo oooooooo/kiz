@@ -1,0 +1,14 @@
+# i â
+[notify.channels.te]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+
+# [-
+[notify.channels.vc]
+type = "teams_workflow"
+url = "${TEAMS_SEC_URL}"
+ #:
+[notify.channels.ss-sec]
+type = "sams_ý${TEAMS_SEC_URL}"
+
+#o

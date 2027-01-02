@@ -326,7 +326,8 @@ endoflife.date から取得し、**1 年前から注意、半年前から High�
 ### 版を上げる・古いエージェントを直す
 
 - Wazuh と Zabbix のエージェントの版は、kiz server と同じ版に固定し、勝手に上がらないよう apt / dnf で止めます。Ubuntu・Debian・RHEL 系に対応します。
-- Wazuh エージェントは、kiz server から版を変えられません（Wazuh のリモートアップグレードを断ります。乗っ取られた kiz server が、脆弱性のある古い版を入れられないため）。`./kiz update` で kiz server の Wazuh を上げたあと、版の古いエージェントは `./kiz update` と `./kiz scan` に出ます。`./kiz scan app01` が上げます（登録と鍵はそのまま使います）。
+- Wazuh エージェントは、kiz server から版を変えられません（Wazuh のリモートアップグレードを断ります。乗っ取られた kiz server が、脆弱性のある古い版を入れられないため）。kiz server からの「対象で操作を実行する命令」（Wazuh の active response。IP の遮断など）も受け付けません。`./kiz update` で kiz server の Wazuh を上げたあと、版の古いエージェントは `./kiz update` と `./kiz scan` に出ます。`./kiz scan app01` が上げます（登録と鍵はそのまま使います）。
+- 2027-01-02 より前に入れた Wazuh エージェントは、まだ active response を受け付けます。`./kiz update` が kiz server 自身の 1 行を、`./kiz scan` が台の名前を出すので、対象サーバはこの PC で `./kiz scan app01` を実行すると、受け付けない設定になります。
 - 2026-11-14 より前に入れた Wazuh エージェントは、まだリモートアップグレードを断りません（kiz server からも `./kiz scan` からも見分けられません）。その台では、app01 でエージェントを外してから（`sudo apt-get purge wazuh-agent`、RHEL 系は `sudo dnf remove wazuh-agent`）、この PC で `./kiz scan app01` を実行すると、断る設定で入れ直します（登録と鍵はそのまま使います）。
 - 台ごとの鍵より前（2026-11-16 より前）に入れた Wazuh エージェントは、パスワードなしで登録しています。kiz server の `./kiz update` は、1515 を閉じたあとに、そのような登録を 1 回だけ消し、消した台ごとに、鍵を替える手順（対象サーバは `./kiz scan app01`、kiz server 自身は kiz server で実行する 1 行）を出します。消した台の Wazuh は、手順を実行するまで kiz server に届きません。止めたくないときは、この版に上げる `./kiz update` の前に、この PC で台ごとに `./kiz scan app01` を実行し、「kiz が作っていない鍵」と出た台の手順で鍵を替えておきます（kiz server 自身は、前の版の `./kiz update` が出す 1 行）。この版に上げるときの `./kiz update --dry-run` は、まだ前の版で動くので、消す登録を出しません。そのあとに人が足した登録は消さず、`./kiz update` が名前と手順を出します。
 - 台ごとの鍵より前（2026-11-21 より前）に入れた Zabbix エージェントは、全部の台で同じ鍵（`KIZ_ZABBIX_AGENT_PSK`）で送っています。その鍵を持つほかの台が、その台のふりをして値を送れます。そのような台は `./kiz scan` に出るので、`./kiz scan app01` が出す手順で、行を実行し直して台ごとの鍵に替えます。替えるまでは、今の鍵のまま届きます。

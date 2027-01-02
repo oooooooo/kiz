@@ -12,6 +12,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from kiz_core import agent_files, scan_status, wazuh
 
@@ -123,6 +124,87 @@ class PutTogetherTest(Server):
         self.assertTrue((self.spool_root / "005" / "2026-11-26.jsonl").exists())
         self.assertEqual(self.latest()["result"]["apps"][self.app_path("srv/shop")]["files"],
                          {"Gemfile.lock": b"GEM\n", "go.sum": b"x\n"})
+
+
+class ManyRunsTest(Server):
+    """What one server sends, within the spool's own limits, must not hold kiz-core's round (it serves every server)."""
+
+    def done(self, n, checked="1"):
+        return {"kiz": "agent", "v": "1", "type": "done", "run": f"{n:016x}", "agent": scan_status.KIZ_AGENT_VERSION,
+                "status": "ok", "apps": checked, "checked": checked, "not_checked": "0"}
+
+    def reads(self):
+        """(latest()'s answer, how many times it went through the spool)"""
+        with mock.patch.object(agent_files, "_records", wraps=agent_files._records) as read:
+            return self.latest(), read.call_count
+
+    def test_runs_that_lack_an_app_s_list_are_not_read_again_and_the_whole_one_before_is_used(self):
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        self.run_and_keep()
+        before = self.latest()["result"]
+        self.now += 3600
+        self.run_and_keep([self.done(n) for n in range(1, 41)])   # each says it checked an app, and lists none
+        got, reads = self.reads()
+        self.assertEqual(got, {"result": before, "pending": "waiting"})
+        self.assertEqual(reads, 2)
+
+    def test_runs_that_only_look_whole_are_read_again_a_few_times_at_most(self):
+        for n in range(1, 41):
+            run = {"kiz": "agent", "v": "1", "run": f"{n:016x}"}
+            path = base64.b64encode(b"/srv/a").decode()
+            lock = {"n64": base64.b64encode(b"go.sum").decode(), "sha": "a" * 64, "of": "1"}   # its part never comes
+            self.run_and_keep([{**run, "type": "os", "status": "none", "files": []},
+                               {**run, "type": "files", "app": agent_files.app_id("/srv/a"), "app64": path,
+                                "status": "ok", "part": "1", "of": "1", "files": [lock]}, self.done(n)])
+        got, reads = self.reads()
+        self.assertEqual(got, {"result": None, "pending": "waiting"})
+        self.assertLessEqual(reads, 1 + agent_files.READ_AGAIN)
+        with mock.patch.object(agent_files, "LOOK_SECONDS", 0):   # a spool so large that one reading takes long
+            got, reads = self.reads()
+        self.assertEqual((got, reads), ({"result": None, "pending": "waiting"}, 2))
+
+    def test_a_run_with_longer_lists_than_an_agent_sends_is_not_used(self):
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        self.run_and_keep()
+        self.assertIsNotNone(self.latest()["result"])
+        with mock.patch.object(agent_files, "RUN_LIST_BYTES", 100):
+            self.assertEqual(self.latest(), {"result": None, "pending": "waiting"})
+        with mock.patch.object(agent_files, "RUN_LINES", 0):
+            self.assertIsNone(self.latest()["result"])
+
+    def test_every_line_sent_three_times_counts_once(self):
+        # Wazuh may hand a line over again under a new alert id: within the limits it is still the agent's run
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        lines = self.run_and_keep()
+        self.run_and_keep(lines)
+        self.run_and_keep(lines)
+        sizes = sum(len(json.dumps(l)) for l in lines if l["type"] in ("files", "os"))
+        with mock.patch.object(agent_files, "RUN_LIST_BYTES", 2 * sizes):
+            self.assertEqual(list(self.latest()["result"]["apps"]), [self.app_path("srv/shop")])
+
+    def test_a_line_whose_type_is_no_text_is_left_out(self):
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        lines = self.run_and_keep()
+        self.run_and_keep([{**lines[0], "type": t} for t in ([], {}, None, 1)], wazuh_types=False)
+        self.assertEqual(list(self.latest()["result"]["apps"]), [self.app_path("srv/shop")])
+
+    def test_a_run_gone_between_the_two_reads_is_no_whole_run_of_no_apps(self):
+        self.run_and_keep([{**self.done(1, checked="0"), "agent": "3"}])        # a server without apps, no OS list
+        self.assertEqual(self.latest()["result"]["apps"], {})
+        records, calls = agent_files._records, []
+
+        def dropped(*a):
+            calls.append(a)
+            return records(*a) if len(calls) == 1 else iter(())
+        with mock.patch.object(agent_files, "_records", dropped):
+            self.assertIsNone(self.latest()["result"])
+
+    def test_a_day_dropped_between_the_two_reads_gives_no_result_without_its_apps(self):
+        self.app("srv/shop", {"Gemfile.lock": "GEM\n"})
+        self.run_and_keep()
+        whole = agent_files._lines
+        with mock.patch.object(agent_files, "_lines", lambda *a: {**whole(*a), "files": [], "file": []}):
+            self.assertIsNone(self.latest()["result"])
 
 
 class NotWholeTest(Server):

@@ -266,6 +266,7 @@ test("scanNameOf: the name a server's commands use is the scan's, not the displa
 test("secretScanCmd: only kiz server has a command that looks for secrets in its apps", () => {
   // the app's folder too: without one, ./kiz scan checks only the OS and reads no app
   assert.equal(S.secretScanCmd("kiz server", "/srv/app"), "./kiz scan kiz-server /srv/app");
+  assert.equal(S.secretScanCmd("kiz server", "/srv/a\u0003\nb"), "");   // a name that acts on the terminal: no command
   assert.equal(S.secretScanCmd("kiz server", "/srv/my app"), "./kiz scan kiz-server '/srv/my app'");   // quoted
   assert.equal(S.secretScanCmd("kiz server", "/srv/it's"), "./kiz scan kiz-server '/srv/it'\\''s'");
   // a target: --secrets sends no app files any more, so no command would look

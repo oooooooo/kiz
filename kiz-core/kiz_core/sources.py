@@ -2,6 +2,8 @@
 document gives is kiz's own, run in a container before it is shown (KIZ), and the card says which."""
 from __future__ import annotations
 
+import unicodedata
+
 Source = tuple[str, str]   # (the name the card shows, the page's URL; "" for kiz's own)
 
 KIZ: Source = ("kiz が作成（コンテナで動作を確認）", "")
@@ -80,6 +82,12 @@ def step(text: str, cmd: str = "", source: Source | None = None, many: str = "")
     the words for a row of places that differ in what text names (a version)."""
     return {"text": text, "cmd": cmd, **({"textMany": many} if many else {}),
             **({"source": shown(source)} if source else {})}
+
+
+def printable(text: str) -> bool:
+    """No control, format or surrogate character: what a terminal shows as it is, and a shell reads as typed. In a
+    pasted command \\x03 drops the line so far, quotes and all, and what follows runs as a command of its own."""
+    return not any(unicodedata.category(c)[0] == "C" for c in text)
 
 
 REBOOT_STEPS = [step("止めても困らない時間帯を決めます（バッチの実行時間を避けます）。"),

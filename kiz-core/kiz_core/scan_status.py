@@ -19,7 +19,8 @@ from pathlib import Path
 from .zabbix import hostkey, wazuhmon
 
 STALE_DAYS = 7          # a daily check is expected; a week without one is said
-KIZ_AGENT_VERSION = "4"  # the "agent" of scripts/kiz-agent's done line (2: the server's own line too; 3: its apps' files in the form kiz-core scans; 4: its OS package list)
+KIZ_AGENT_VERSION = "5"  # the "agent" of scripts/kiz-agent's done line (2: the server's own line too; 3: its apps' files in the form kiz-core scans; 4: its OS package list;
+# 5: set up with the Wazuh agent taking no commands from its manager)
 # the done line's statuses of a kiz agent that looked at nothing: why, and whether running its line again fixes it
 CANNOT_LOOK = {
     "no_scanner": ("Betterleaks is not installed (the line could not download it from github.com)", True),
@@ -102,6 +103,8 @@ def kiz_agent_state(name: str, reports: dict[str, dict], ids: dict[str, str], no
         return "nofiles", hours
     if rep.get("agent") == "3" and rep.get("skip"):   # its apps' files, but no OS package list (docs/decisions.md 78.)
         return "noos", hours
+    if rep.get("agent") == "4" and rep.get("skip"):   # sends everything, but its setup lacks version 5's settings
+        return "settings", hours
     if rep.get("agent") != KIZ_AGENT_VERSION or not rep.get("skip"):   # no list said: an agent before the list
         return "old", hours
     if rep.get("status") in CANNOT_LOOK:
@@ -260,6 +263,9 @@ def rows(agents: dict[str, str] | None, results: list[dict], now: datetime.datet
                     cmd = agent_fix
                 elif said[0] == "noos":
                     problems.append("the kiz agent is an older version that does not send the OS package list")
+                    cmd = agent_fix
+                elif said[0] == "settings":
+                    problems.append("its agents were set up by an older kiz, without this one's security settings")
                     cmd = agent_fix
                 elif said[0] == "skip":
                     problems.append("the kiz agent uses an older list of files to skip (config/kiz.toml [secrets] skip)")
