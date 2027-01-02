@@ -1334,6 +1334,8 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
                                                '[[ "$*" == *bin/kiz-otel-hosts* ]] && { printf "%s" "${OTEL_LOOK_UP-}"; exit 0; }\n'
                                                # the unit the Falco line wrote on the target ($FALCO_UNIT)
                                                '[[ "$*" == *system/kiz-falco.service* ]] && { printf "%s" "${FALCO_UNIT-}"; exit 0; }\n'
+                                               # kiz's rules there: this kiz's unless $FALCO_RULES says otherwise
+                                               '[[ "$*" == *kiz-falco/rules.d/90-kiz_exceptions.yaml* ]] && { printf "%s" "${FALCO_RULES-ancestor7=%proc.aexepath[7]}"; exit "${FALCO_RULES_RC:-0}"; }\n'
                                                # the SSH user's login shell there ($TARGET_SHELL; bash)
                                                '[[ -z "${TARGET_SHELL:-}" ]] || exec "$TARGET_SHELL" -c "$c"\n'
                                                'exec bash -o pipefail -c "$c"\n')
@@ -1904,6 +1906,24 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
         self.assertIn("sudo env FALCO_AGENT_NAME=batch01 ", r.stderr)
         r = self.scan(agent="active", falco="active", FALCO_UNIT=unit.format("/var/lib/kiz-falco"))
         self.assertNotIn("Falco on batch01", r.stderr)
+        self.assertNotIn("sudo env FALCO", r.stderr)
+
+    def test_a_falco_that_does_not_say_what_dpkg_ran_gets_the_line_again(self):
+        # set up by a kiz from before 2027-01-02: kiz server cannot tell a package's update from a person's write
+        r = self.scan(agent="active", falco="active", FALCO_RULES="output: Write below etc | gparent=%proc.aname[2]\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Falco on batch01 is set up by an older kiz: kiz server cannot tell what apt and dpkg write there from what a person writes", r.stderr)
+        self.assertEqual(r.stderr.count("sudo env FALCO_AGENT_NAME=batch01 "), 1)
+
+    def test_falco_settings_the_ssh_user_cannot_read_get_the_line_again(self):
+        # a server with UMASK 027, set up by an older kiz: the line now makes them readable
+        r = self.scan(agent="active", falco="active", FALCO_RULES="", FALCO_RULES_RC="1")
+        self.assertIn("the settings of Falco on batch01 are missing, or your user there cannot read them", r.stderr)
+        self.assertEqual(r.stderr.count("sudo env FALCO_AGENT_NAME=batch01 "), 1)
+
+    def test_a_connection_that_drops_while_falco_s_settings_are_read_gets_no_line(self):
+        r = self.scan(agent="active", falco="active", FALCO_RULES="# Written by kiz", FALCO_RULES_RC="255")
+        self.assertIn("could not check how Falco on batch01 is set up (ssh failed)", r.stderr)
         self.assertNotIn("sudo env FALCO", r.stderr)
 
     def test_a_server_whose_falco_stopped_gets_the_line_again(self):
@@ -8361,7 +8381,7 @@ class WazuhAgentSetupOnTargetTest(unittest.TestCase):
 
 
 # the user's rule files that use kiz's rule IDs (compose/wazuh-manager/kiz_rules.xml), as update.sh asks the manager
-UPDATE_RULES_TAKEN = ("grep -lE 'id[[:space:]]*=[[:space:]]*[^0-9](10050[01]|100510|100520)[^0-9]' /var/ossec/etc/rules/*.xml | grep -vx "
+UPDATE_RULES_TAKEN = ("grep -lE 'id[[:space:]]*=[[:space:]]*[^0-9](10050[01]|10051[0-8]|100520)[^0-9]' /var/ossec/etc/rules/*.xml | grep -vx "
                       "/var/ossec/etc/rules/kiz_rules.xml || true")
 
 
@@ -8564,7 +8584,8 @@ class UpdateScriptTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             forms = {"plain": '<rule id="100500" level="3">', "single": "<rule id='100501' level='3'>",
                      "spaces": '<rule id = "100500" level="3">', "lines": '<rule level="3"\n      id="100501">',
-                     "falco": '<rule id="100510" level="10">', "crowdsec": '<rule id="100520" level="10">',
+                     "falco": '<rule id="100510" level="10">', "package": '<rule id="100518" level="3">',
+                     "other4": '<rule id="100519" level="3">', "crowdsec": '<rule id="100520" level="10">',
                      "other": '<rule id="100502" level="3">', "other3": '<rule id="1005200" level="3">',
                      "other2": '<rule id="1005100" level="3">', "if_sid": "<if_sid>100500</if_sid>"}
             for name, text in forms.items():
@@ -8572,14 +8593,14 @@ class UpdateScriptTest(unittest.TestCase):
             r = subprocess.run(["grep", "-lE", pattern, *sorted(str(x) for x in Path(d).iterdir())],
                                capture_output=True, text=True)
             self.assertEqual(sorted(Path(x).stem for x in r.stdout.split()),
-                             ["crowdsec", "falco", "lines", "plain", "single", "spaces"])
+                             ["crowdsec", "falco", "lines", "package", "plain", "single", "spaces"])
 
     def test_the_users_rules_with_kizs_rule_ids_are_named(self):
         # Wazuh keeps the first rule of an ID it reads and warns (seen on the dev EC2's manager, 2026-11-16)
         r = self.update_with(RULES_TAKEN="/var/ossec/etc/rules/local_rules.xml\n")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("/var/ossec/etc/rules/local_rules.xml", r.stderr)
-        self.assertIn("100500, 100501, 100510 or 100520", r.stderr)
+        self.assertIn("100500, 100501, 100510 to 100518 or 100520", r.stderr)
 
     def test_a_clean_up_that_did_not_finish_says_so_and_the_update_still_ends(self):
         r = subprocess.run([str(self.root / "scripts" / "update.sh")], capture_output=True, text=True,

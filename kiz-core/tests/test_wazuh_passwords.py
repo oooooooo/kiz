@@ -358,7 +358,7 @@ class KizRulesTest(unittest.TestCase):
         # the Filebeat filter and wazuh-forward match "groups":["kiz_agent"] exactly; a forged line must reach both
         groups = re.findall(r'<group name="([^"]*)">(.*?)</group>', self.rules, re.S)
         self.assertEqual([(g, re.findall(r'<rule id="(\d+)"', b)) for g, b in groups],
-                         [("kiz_forged,", ["100501"]), ("kiz_agent,", ["100500"]), ("kiz_falco,", ["100510"]),
+                         [("kiz_forged,", ["100501"]), ("kiz_agent,", ["100500"]), ("kiz_falco,", [str(n) for n in range(100510, 100519)]),
                           ("kiz_crowdsec,", ["100520"])])
 
     def test_falcos_lines_from_an_agent_are_high_with_the_rule_in_the_description(self):
@@ -376,6 +376,31 @@ class KizRulesTest(unittest.TestCase):
             self.assertTrue(re.search(names, rule), rule)
         for other in ("Write below etc2", "x Write below etc", "Anything", ""):
             self.assertFalse(re.search(names, other), other)
+
+    def test_a_package_dpkg_installs_is_kept_and_not_told(self):
+        # the user's choice of 2027-01-02. One rule for each ancestor the events name (KIZ_FALCO_OUTPUT), by the real
+        # path of its program on the host: a name, a file's name or a container's own /usr/bin/dpkg is an attacker's
+        # to choose. Tried with wazuh-logtest of the manager 4.14.10 (docs/decision-reasons.md 91.)
+        setup = (REPO / "scripts" / "falco-agent-setup.sh").read_text()
+        said = re.findall(r"ancestor(\d)=%proc\.aexepath\[(\d)\]", setup)
+        self.assertEqual(said, [(str(n), str(n)) for n in range(1, 8)])
+        for n, _ in said:
+            with self.subTest(ancestor=n):
+                level, body = self.rule(f"10051{n}")
+                self.assertEqual(level, 3)       # the lowest level alerts.json keeps; wazuh-forward sends from 7 on
+                self.assertIn("<if_sid>100510</if_sid>", body)
+                self.assertEqual(re.findall(r'<field name="([^"]+)">([^<]+)</field>', body),
+                                 [("rule", "^User mgmt binaries$|^Write below etc$"), ("output_fields.container.id", "^host$"),
+                                  (f"output_fields.proc.aexepath[{n}]", "^/usr/bin/dpkg$")])
+
+    def test_the_collectors_new_certificate_is_kept_and_not_told(self):
+        # kiz's own renewal (scripts/otel-agent-setup.sh), as the user that can write nowhere else below /etc
+        level, body = self.rule(100518)
+        self.assertEqual(level, 3)
+        self.assertIn("<if_sid>100510</if_sid>", body)
+        self.assertEqual(re.findall(r'<field name="([^"]+)">([^<]+)</field>', body),
+                         [("rule", "^Write below etc$"), ("output_fields.container.id", "^host$"),
+                          ("output_fields.user.name", "^kiz-otel$"), ("output_fields.fd.name", "^/etc/kiz-otel/tls/")])
 
     def test_falcos_rule_matches_only_its_file_sent_by_an_agent(self):
         # the location the manager gives an agent's line: "(name) any->path" (seen on the dev EC2's manager 4.14.9,

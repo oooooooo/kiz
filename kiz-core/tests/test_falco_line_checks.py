@@ -470,6 +470,14 @@ class FalcoSettingsTest(unittest.TestCase):
         for other in ("stdout_output", "syslog_output", "http_output", "program_output", "grpc_output", "webserver"):
             self.assertIn(f"{other}:\n  enabled: false\n", c)
 
+    def test_the_ssh_user_can_read_the_settings_whatever_the_server_s_umask(self):
+        # ./kiz scan reads them as the ssh user; UMASK 027 in login.defs made them 640 in a folder of 750
+        new = self.server.root / "umask"
+        r = self.server.run(f"umask 027; mkdir -p {new}/rules.d; kiz_falco_config {shlex.quote(str(new))}")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([oct((new / x).stat().st_mode)[-3:] for x in ("rules.d", "falco.yaml", "rules.d/90-kiz_exceptions.yaml")],
+                         ["755", "644", "644"])
+
     def test_only_the_rules_kiz_chose_are_on(self):
         tail = self.conf[self.conf.index("rules:\n  - disable:"):]
         self.assertEqual(tail, 'rules:\n  - disable:\n      rule: "*"\n'
@@ -488,7 +496,8 @@ class FalcoSettingsTest(unittest.TestCase):
         said = ("file=%fd.name evt_type=%evt.type user=%user.name user_uid=%user.uid user_loginuid=%user.loginuid "
                 "process=%proc.name proc_exepath=%proc.exepath parent=%proc.pname gparent=%proc.aname[2] "
                 "terminal=%proc.tty container_id=%container.id container_name=%container.name "
-                "container_image_repository=%container.image.repository")
+                "container_image_repository=%container.image.repository "
+                + " ".join(f"ancestor{n}=%proc.aexepath[{n}]" for n in range(1, 8)))
         for rule, output in outputs:
             self.assertEqual(output, f"{rule} | {said}")
         self.assertEqual(self.exceptions.count("- rule:"), len(RULES))
