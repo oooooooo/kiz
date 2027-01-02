@@ -3793,18 +3793,24 @@ class ScanInstallSendsTest(unittest.TestCase):
         self.assertEqual(p.wait(timeout=20), 130)
         self.assertEqual(list(tmp.iterdir()), [])
 
-    def test_stopped_while_the_password_is_asked_it_ends_130(self):
-        import pty
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
+    def start_asking(self, tty):
+        """A run on a target whose sudo asks for a password, with <tty> as its terminal."""
         asks = "sudo=asks\\npm=apt\\ninstalled=\\nreach=ok\\nfree=/var 9999999\\nfree=/opt 9999999\\n"
         e = {k: v for k, v in os.environ.items() if k != "KIZ_SERVER"}
-        e.update(PATH=f"{self.root / 'bin'}:{os.environ['PATH']}", FACTS=asks, KIZ_TTY=os.ttyname(slave))
+        e.update(PATH=f"{self.root / 'bin'}:{os.environ['PATH']}", FACTS=asks, KIZ_TTY=tty)
         p = subprocess.Popen([str(self.root / "scripts" / "scan-install.sh"), "batch01", "batch01.example", "/x/c"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=e,
                              start_new_session=True)
         self.stop_later(p)
+        return p
+
+    def asked_for_the_password(self):
+        """A run that has just asked for the sudo password, and its terminal."""
+        import pty
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        p = self.start_asking(os.ttyname(slave))
         seen = b""
         end = time.time() + 20
         while b"sudo password" not in seen and time.time() < end:
@@ -3812,8 +3818,50 @@ class ScanInstallSendsTest(unittest.TestCase):
             if r:
                 seen += os.read(master, 1024)
         self.assertIn(b"sudo password of admin on batch01", seen)
+        return p, master
+
+    def test_stopped_while_the_password_is_asked_it_ends_130(self):
+        p, _ = self.asked_for_the_password()
         p.terminate()
         self.assertEqual(p.wait(timeout=20), 130)
+
+    def test_stopped_just_as_the_password_is_asked_it_ends_130(self):
+        # bash leaves a signal that comes just before read waits until read ends: CI on main failed on it once. The
+        # stand-in for stty, the last program before the question, sends it at a slightly different time in each run
+        import pty
+        from concurrent.futures import ThreadPoolExecutor
+        (self.root / "bin" / "stty").write_text(
+            '#!/usr/bin/env bash\n[[ "$1" == -echo ]] || exit 0\n'
+            '( for (( i = 0; i < RANDOM % 400; i++ )); do :; done; kill -TERM "$PPID" ) &\n')
+        (self.root / "bin" / "stty").chmod(0o755)
+
+        def stopped(_):
+            master, slave = pty.openpty()
+            try:
+                p = self.start_asking(os.ttyname(slave))
+                try:
+                    return p.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    return "still waits for the password"
+            finally:
+                os.close(master)
+                os.close(slave)
+        with ThreadPoolExecutor(8) as ex:
+            self.assertEqual(set(ex.map(stopped, range(160))), {130})
+
+    def test_a_password_typed_slowly_is_taken_whole(self):
+        from unittest import mock
+        self.root_says()
+        # names the script uses, exported by the user's shell: a password read into one would go to every program it runs
+        with mock.patch.dict(os.environ, {"p": "old", "more": "old"}):
+            p, terminal = self.asked_for_the_password()
+        for piece in (b"two wo", b"rds\n"):
+            time.sleep(1.3)   # past the end of a read of one second
+            os.write(terminal, piece)
+        p.wait(timeout=30)
+        self.assertEqual((self.root / "got").read_text().splitlines()[0], "two words")
+        self.assertFalse("two words" in (self.root / "ssh.env").read_text(),   # no assertNotIn: it prints the environment
+                         "ssh got the password in its environment")
 
     def test_ssh_of_the_setup_is_asked_to_stop_before_it_is_made_to(self):
         # TERM first, and time to end on it (its session there ends cleanly); KILL only for one that does not
