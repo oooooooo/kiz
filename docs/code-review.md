@@ -32,7 +32,7 @@ AGENTS.md の「ルール（守ること）」を前提にする。
 
 ### シェル
 
-- **値をコマンドの文字列に埋め込むときは、必ず引用する。** ssh や sudo で別のマシンで動くコマンド、`bash -c`、画面に出す「コピーして実行するコマンド」が対象。シェルは `printf '%q'`、Python は `shlex.quote()`。空白や `;` を含む値で試す。（`grep -nE 'ssh .*"[^"]*\$|bash -c|sudo env|"cd \$' kiz scripts/*.sh`、`grep -rn --include='*.py' '"cmd": f"' kiz-core/kiz_core`）
+- **値をコマンドの文字列に埋め込むときは、必ず引用する。** ssh や sudo で別のマシンで動くコマンド、`bash -c`、画面に出す「コピーして実行するコマンド」が対象。シェルは `printf '%q'`、Python は `shlex.quote()`。ほかのマシンのシェルが読むもの（ssh のコマンドと、そこで実行するよう画面に出すコマンド）は `kiz_remote_quote`（`scripts/lib/remote-quote.sh`）：`printf '%q'` の `$'…'` は dash が読めない。空白、`;`、`'`、タブを含む値で、dash でも試す。（`grep -nE 'ssh .*"[^"]*\$|bash -c|sudo env|"cd \$' kiz scripts/*.sh`、`grep -rn --include='*.py' '"cmd": f"' kiz-core/kiz_core`）
 - **引用しても、値がオプションとして読まれることがある。** `-` で始まる値（例：`-oProxyCommand=…`）は、`ssh` などに引数の前に `--` を置くか、`-` で始まる値を断る。
 - **`a && b || true` の `|| true` は、前の全体にかかる。** `(a && b) || true` でも直らない。失敗を許す処理だけを `a && (b || true)` のように囲む。Dockerfile の `RUN` も同じ。（`grep -n '|| true' -r kiz scripts kiz-core/Dockerfile`）
 - **コマンドの置き換え `$(cmd)` は、cmd の失敗を隠すことがある。** `echo "X=$(cmd)"`、`local x="$(cmd)"`、引数の中の `$(cmd)`、プロセス置換 `< <(cmd)` が対象。値をいったん変数に取り、終了の状態と空でないことを確かめてから使う。（`grep -nE '< <\(|local .*\$\(|if .*\$\(' kiz scripts/*.sh scripts/lib/*.sh`）

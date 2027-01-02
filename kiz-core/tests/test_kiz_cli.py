@@ -1334,6 +1334,8 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
                                                '[[ "$*" == *bin/kiz-otel-hosts* ]] && { printf "%s" "${OTEL_LOOK_UP-}"; exit 0; }\n'
                                                # the unit the Falco line wrote on the target ($FALCO_UNIT)
                                                '[[ "$*" == *system/kiz-falco.service* ]] && { printf "%s" "${FALCO_UNIT-}"; exit 0; }\n'
+                                               # the SSH user's login shell there ($TARGET_SHELL; bash)
+                                               '[[ -z "${TARGET_SHELL:-}" ]] || exec "$TARGET_SHELL" -c "$c"\n'
                                                'exec bash -o pipefail -c "$c"\n')
         # whether the target reaches kiz server's agent ports (timeout 8 bash -c </dev/tcp/...): REACH=1 no
         (self.root / "bin" / "timeout").write_text('#!/usr/bin/env bash\nexit "${REACH:-0}"\n')
@@ -1361,6 +1363,65 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
         (self.srv / "scripts" / "job.py").write_text("print(1)\n")
         (self.srv / "web").mkdir()
         (self.srv / "web" / "package-lock.json").write_text("{}")
+
+    # what a folder's name may hold: each must reach the target's shell as one word, whichever shell that is
+    ODD_NAMES = ("a\tb", "it's", "a\t'b' c", "back\\slash", "$HOME `id` $(id)", "\t'; echo ran > kiz-ran; #", "業務", "*[a]?")
+
+    def sent_apps(self):
+        """The apps of the bundle kiz server gets: {folder: what its package-lock.json holds}."""
+        with tarfile.open(self.root / "bundle.tar") as tar:
+            apps = json.load(tar.extractfile("./meta.json"))["apps"]
+            return {folder: tar.extractfile(f"./apps/{name}/package-lock.json").read().decode() for name, folder in apps.items()}
+
+    def test_a_folders_name_is_only_a_name_to_the_targets_shell(self):
+        # Ubuntu and Debian give an account made with useradd /bin/sh (dash), which does not read bash's $'...'
+        root = Path(self.tmp.name) / "odd"
+        names = (*self.ODD_NAMES, "new\nline")   # found on the target, not typed: a line break too
+        for i, name in enumerate(names):
+            (root / name).mkdir(parents=True)
+            (root / name / "package-lock.json").write_text(f'{{"n": {i}}}')
+            (root / name / ".git").mkdir()
+            (root / name / ".git" / "HEAD").write_text(f"ref: refs/heads/branch{i}\n")
+        want = {f"{root}/{name}": f'{{"n": {i}}}' for i, name in enumerate(names)}
+        for shell in ("dash", "bash"):
+            with self.subTest(shell=shell):
+                r = self.scan(str(root), TARGET_SHELL=shell)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.sent_apps(), want)
+                with tarfile.open(self.root / "bundle.tar") as tar:   # each one's own repository was read too
+                    apps = json.load(tar.extractfile("./meta.json"))["apps"]
+                    self.assertEqual({folder: tar.extractfile(f"./apps/{app}/.kiz-branch").read().decode() for app, folder in apps.items()},
+                                     {f"{root}/{name}": f"branch{i}" for i, name in enumerate(names)})
+                self.assertEqual(list(Path(self.tmp.name).rglob("kiz-ran")), [])
+
+    def test_a_folder_given_or_skipped_by_name_is_only_a_name_to_the_targets_shell(self):
+        for name in self.ODD_NAMES:
+            root = Path(self.tmp.name) / "given" / name
+            for app in ("web", f"skip{name}"):
+                (root / app).mkdir(parents=True)
+                (root / app / "package-lock.json").write_text("{}")
+            for sub in ("keep", f"in{name}"):
+                (root / "web" / sub).mkdir()
+                (root / "web" / sub / "Dockerfile").write_text("FROM scratch\n")
+            with self.subTest(name=name):
+                r = self.scan(str(root), "--skip", str(root / f"skip{name}"), "--skip", str(root / "web" / f"in{name}"), TARGET_SHELL="dash")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.sent_apps(), {f"{root}/web": "{}"})
+                with tarfile.open(self.root / "bundle.tar") as tar:   # the folder skipped inside the app, and only that one
+                    self.assertEqual([m.name for m in tar.getmembers() if m.name.endswith("/Dockerfile")], ["./apps/web/keep/Dockerfile"])
+                self.assertEqual(list(Path(self.tmp.name).rglob("kiz-ran")), [])
+
+    def test_the_command_to_copy_for_an_app_without_a_lock_file_is_safe_in_the_targets_shell(self):
+        # shown to run on the target: a name a terminal or another shell would act on is not put in it
+        inside = "Run it inside that app's folder (cd there first)"
+        for name, cmd, said in (("it's", r"pip freeze > '{}it'\''s'/requirements.txt", False), ("a\t'; id; '", "pip freeze > requirements.txt", True)):
+            folder = Path(self.tmp.name) / "nolock" / name
+            folder.mkdir(parents=True)
+            with self.subTest(name=name):
+                r = self.scan(str(folder), TARGET_SHELL="dash")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn(cmd.replace("{}", f"{folder.parent}/") + "\n", r.stderr)
+                self.assertEqual(inside in r.stderr, said)
 
     CONNECTED = "   ID: 003, Name: batch01, IP: any, Active\n"
     # the signing keys the lines carry (versions.env's), and Betterleaks' pins (samples)
@@ -2382,17 +2443,20 @@ class ScanHostSaysWhatItCannotCheckTest(unittest.TestCase):
         self.assertIn(str(app), apps.values())                                  # still checked, under its own folder
         self.assertEqual([n for n in apps if any(unicodedata.category(c)[0] == "C" for c in n)], [])
 
-    def test_a_link_to_a_folder_whose_name_acts_on_the_terminal_stops_the_scan(self):
-        self.make_apps()
-        odd = self.srv / "x\r\x1b[2Kcurl evil.example"
-        odd.mkdir()
+    def test_a_link_to_a_folder_whose_name_acts_on_the_terminal_is_scanned_and_shown_safely(self):
+        odd = self.srv / "x\r\x1b[2Kcurl evil.example\u202e"
+        (odd / "app").mkdir(parents=True)                                       # no lock file: its command is shown
+        (odd / "app" / "Dockerfile").write_text("FROM ruby:3\n")
+        self.lock(odd / "data")
         (self.srv / "link").symlink_to(odd)
-        for args in ((str(self.srv / "link"),), (str(self.srv), "--skip", str(self.srv / "link"))):
+        (self.srv / "web").mkdir(exist_ok=True)
+        (self.srv / "web" / "Gemfile.lock").write_text("x")
+        for args in ((str(self.srv / "link"),), (str(self.srv), "--skip", str(self.srv / "link")),
+                     (str(self.srv / "link" / "app"),), (str(self.srv / "link"), "--skip", str(self.srv / "link"))):
             with self.subTest(args=args):
                 r = self.scan(*args)
-                self.assertEqual(r.returncode, 1)
+                self.assertEqual(r.returncode, 1 if args[0] == args[-1] and len(args) > 1 else 0, r.stderr)
                 self.assertEqual([c for c in r.stderr if c != "\n" and unicodedata.category(c)[0] == "C"], [])
-                self.assertIn("has a control character in its name", r.stderr)
 
     def test_a_folder_name_with_a_full_width_space_still_gets_its_command(self):
         self.make_apps()
@@ -6018,7 +6082,32 @@ class OnServerTest(unittest.TestCase):
                                capture_output=True, text=True, timeout=30,
                                env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
                                     "KIZ_SERVER": "monitor01", "KIZ_SERVER_DIR": "my kiz;x"})
-            self.assertEqual(r.stdout.strip(), "cd my\\ kiz\\;x && ./kiz aws-ingest a\\ b")
+            self.assertEqual(r.stdout.strip(), "cd 'my kiz;x' && ./kiz aws-ingest 'a b'")
+
+    def test_what_remove_names_is_only_a_name_to_kiz_servers_shell(self):
+        # the folder comes from a card, and so from the target; kiz server's user may have /bin/sh (dash)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            for name in ("on-server.sh", "remove.sh"):
+                shutil.copy(REPO / "scripts" / name, root / "scripts" / name)
+            copy_ui_lib(root)
+            (root / "bin").mkdir()
+            (root / "bin" / "ssh").write_text('#!/usr/bin/env bash\nexport HOME="$SERVER_HOME"; cd && exec dash -c "${@: -1}"\n')
+            (root / "bin" / "ssh").chmod(0o755)
+            for home in ("kiz", "it's\tkiz", "~/it's\tkiz"):   # kiz server's own folder ($KIZ_SERVER_DIR)
+                folder = root / "home" / home.removeprefix("~/")
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "kiz").write_text('#!/usr/bin/env bash\nprintf "%s\\0" "$@"\n')
+                (folder / "kiz").chmod(0o755)
+                for name in ScanHostSaysWhatItCannotCheckTest.ODD_NAMES:
+                    with self.subTest(home=home, name=name):
+                        r = subprocess.run([str(root / "scripts" / "remove.sh"), "app01", f"/srv/{name}"],
+                                           capture_output=True, text=True, timeout=30,
+                                           env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
+                                                "KIZ_SERVER": "kizsrv", "KIZ_SERVER_DIR": home, "SERVER_HOME": str(root / "home")})
+                        self.assertEqual((r.returncode, r.stdout), (0, f"core\0forget\0app01\0--folder\0/srv/{name}\0"), r.stderr)
+                        self.assertEqual(list(root.rglob("kiz-ran")), [])
 
 
 class OnServerSshTest(unittest.TestCase):
@@ -6045,7 +6134,7 @@ class OnServerSshTest(unittest.TestCase):
                          "PermitLocalCommand=no", "ConnectTimeout=15"):
                 self.assertIn(want, opts)
             self.assertIn("-T", args)   # a terminal there: ./kiz agent-key --print would refuse to print the key
-            self.assertEqual(args[-2:], ["kizsrv", "cd kiz && ./kiz core secrets-skip "])
+            self.assertEqual(args[-2:], ["kizsrv", "cd kiz && ./kiz core secrets-skip"])
 
     def test_a_kiz_server_file_with_two_names_is_refused_not_joined(self):
         # each of kiz's commands must reach the same kiz server: scripts/scan-install.sh reads the same file
@@ -11027,12 +11116,14 @@ class ServerScriptTest(unittest.TestCase):
     def test_the_folder_on_the_server_is_one_quoted_word(self):
         # it goes into a command the server's shell runs: a space or ";" must not split it
         r = self.run_server("status", KIZ_SERVER="monitor01", KIZ_SERVER_DIR="/opt/my kiz;touch /tmp/x")
-        self.assertEqual(r.stdout.strip(), "ssh -o ClearAllForwardings=yes monitor01 cd /opt/my\\ kiz\\;touch\\ /tmp/x && ./kiz status")
+        self.assertEqual(r.stdout.strip(), "ssh -o ClearAllForwardings=yes monitor01 cd '/opt/my kiz;touch /tmp/x' && ./kiz status")
+        r = self.run_server("logs", "it's\tx", KIZ_SERVER="monitor01")
+        self.assertIn("./kiz logs -f --tail 100 'it'\\''s\tx'\n", r.stdout)
 
     def test_a_folder_under_the_home_folder_still_works(self):
         # KIZ_SERVER_DIR=~/kiz worked before the quoting: ~ must still mean the home folder there
         r = self.run_server("status", KIZ_SERVER="monitor01", KIZ_SERVER_DIR="~/my kiz")
-        self.assertEqual(r.stdout.strip(), "ssh -o ClearAllForwardings=yes monitor01 cd ~/my\\ kiz && ./kiz status")
+        self.assertEqual(r.stdout.strip(), "ssh -o ClearAllForwardings=yes monitor01 cd ~/'my kiz' && ./kiz status")
 
     def test_status_keeps_its_colors_over_ssh(self):
         # over ssh the server's output is not a terminal: ask for colors when this terminal shows them

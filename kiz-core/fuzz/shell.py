@@ -28,7 +28,8 @@ def join(values: dict[str, str], names: tuple[str, ...]) -> bytes:
 
 
 def bash(script: Path, body: str, env: dict[str, str], cwd: Path | None = None) -> subprocess.CompletedProcess:
-    """<body> run in bash after sourcing <script> (its main does not run: sourced, not executed), with <env> only."""
+    """<body> run in bash after sourcing <script> (its main does not run: sourced, not executed), with <env> only
+    (LC_ALL is C unless <env> has it)."""
     clean = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/nonexistent"}
     clean.update({k: v.replace("\0", "") for k, v in env.items()})
     return subprocess.run(["bash", "-c", f'source "$KIZ_FUZZ_SCRIPT"\n{body}'],

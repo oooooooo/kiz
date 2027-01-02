@@ -37,6 +37,8 @@ source scripts/lib/crowdsec.sh
 source scripts/lib/setup-line.sh
 # shellcheck source=scripts/lib/target-ssh.sh
 source scripts/lib/target-ssh.sh
+# shellcheck source=scripts/lib/remote-quote.sh
+source scripts/lib/remote-quote.sh
 # shellcheck source=scripts/lib/kiz-server.sh
 source scripts/lib/kiz-server.sh
 
@@ -361,47 +363,37 @@ if (( ${#roots[@]} )); then
   # A folder the SSH user cannot open stays as given: find says so below.
   resolve() {   # resolve <folder>...: one line each
     local cmd="" f
-    for f in "$@"; do cmd+="(cd -- $(printf '%q' "$f") 2>/dev/null && pwd -P) || printf '%s\\n' $(printf '%q' "$f"); "; done
+    for f in "$@"; do cmd+="(cd -- $(kiz_remote_quote "$f") 2>/dev/null && pwd -P) || printf '%s\\n' $(kiz_remote_quote "$f"); "; done
     r "$cmd"
   }
   resolve "${roots[@]}" > "$work/roots" || die "could not read the folders on $host"
   typed=("${roots[@]}") roots=()
   while IFS= LC_ALL=C read -r root; do roots+=("$root"); done < "$work/roots"
   (( ${#roots[@]} == ${#typed[@]} )) || die "could not read the folders on $host"
-  # a link may lead to a folder whose name the target's users chose: it goes into messages and commands to copy
-  plain_names() {
-    local f
-    for f in "$@"; do
-      [[ "$(utf8 "$f")" == "$(shown_name "$f")" ]] ||
-        die "the folder $(shown_name "$f") on $host has a control character in its name (shown as _), so kiz does not scan it. Give another folder, or rename it on $host."
-    done
-  }
-  plain_names "${roots[@]}"
   for i in "${!typed[@]}"; do
     t="${typed[$i]%/}"   # a trailing / names the same folder ("/" itself stays "/")
-    [[ "${t:-/}" == "${roots[$i]}" ]] || echo "    ${typed[$i]} is ${roots[$i]} on $host" >&2
+    [[ "${t:-/}" == "${roots[$i]}" ]] || echo "    $(shown_name "${typed[$i]}") is $(shown_name "${roots[$i]}") on $host" >&2
   done
   if (( ${#skips[@]} )); then
     resolve "${skips[@]}" > "$work/skips" || die "could not read the folders on $host"
     skips=()
     while IFS= LC_ALL=C read -r folder; do skips+=("${folder%/}"); done < "$work/skips"
-    plain_names "${skips[@]}"
   fi
   for folder in ${skips[@]+"${skips[@]}"}; do   # skipping what was asked for would hide all of it
     for root in "${roots[@]}"; do
-      [[ "${root%/}/" != "$folder/"* ]] || die "--skip $folder would skip all of $root, the folder to scan. Name a folder inside it."
+      [[ "${root%/}/" != "$folder/"* ]] || die "--skip $(shown_name "$folder") would skip all of $(shown_name "$root"), the folder to scan. Name a folder inside it."
     done
   done
   # runs on $host (or here for kiz server itself); the folders are quoted, the rest is fixed text.
   # -path takes a pattern: \ * ? [ in a skipped folder's name are escaped, so it skips that folder only.
   skip_expr=""   # the folders the user skipped (--skip): not looked into
   for folder in ${skips[@]+"${skips[@]}"}; do
-    skip_expr+="${skip_expr:+ -o} -path $(printf '%q' "$(printf '%s' "$folder" | sed 's/[][*?\\]/\\&/g')")"
+    skip_expr+="${skip_expr:+ -o} -path $(kiz_remote_quote "$(printf '%s' "$folder" | sed 's/[][*?\\]/\\&/g')")"
   done
   [[ -z "$skip_expr" ]] || skip_expr="\\($skip_expr \\) -prune -o"
   # A: a folder with a lock file (an app). D: a folder the SSH user cannot open (owner, group, mode, folder),
   # pruned so find itself names it, NUL-separated: no error text to parse, any name kept exactly.
-  find_cmd="LC_ALL=C find $(printf '%q ' "${roots[@]}") -maxdepth 6 $skip_expr \( -type d \( ! -readable -o ! -executable \) \
+  find_cmd="LC_ALL=C find $(kiz_remote_quote "${roots[@]}") -maxdepth 6 $skip_expr \( -type d \( ! -readable -o ! -executable \) \
     -printf 'D%u\\t%g\\t%m\\t%p\\0' -prune \) -o \( -name node_modules -o -name vendor -o -name .git \
     -o -name .venv -o -name venv -o -name site-packages -o -name target -o -name .cache -o -name dist -o -name build \
     -o -name __pycache__ \) -prune -o -type f \( -name Gemfile.lock -o -name package-lock.json -o -name yarn.lock \
@@ -495,7 +487,7 @@ for top in tops:
     # the parent, when it is inside a folder asked for and neither is nor holds an app; else each folder
     whole = any(top != r and inside(top, r) for r in roots) and not any(inside(a, top) for a in apps)
     skips = [top] if whole else [d[3] for d in group_d]
-    cmd = "" if any(show(x) != x.decode("utf-8", "replace") for x in skips) else \
+    cmd = "" if any(show(x) != x.decode("utf-8", "replace") for x in [*skips, *roots, *map(os.fsencode, given_skips)]) else \
         f"./kiz scan {shlex.quote(host)} {again} " + " ".join(f"--skip {shlex.quote(os.fsdecode(x))}" for x in skips)
     try:
         cmd.encode()
@@ -550,7 +542,7 @@ app_skips() {
   local expr="" folder
   for folder in ${skips[@]+"${skips[@]}"}; do
     [[ "$folder" == "$1"/* ]] || continue
-    expr+="${expr:+ -o} -path $(printf '%q' "./$(printf '%s' "${folder#"$1"/}" | sed 's/[][*?\\]/\\&/g')")"
+    expr+="${expr:+ -o} -path $(kiz_remote_quote "./$(printf '%s' "${folder#"$1"/}" | sed 's/[][*?\\]/\\&/g')")"
   done
   [[ -z "$expr" ]] || printf '\\(%s \\) -prune -o ' "$expr"
 }
@@ -575,7 +567,7 @@ for dir in "${args[@]}"; do
   # search skips unread is listed. Not data/ and the like: a monorepo may call a service so (services/storage/).
   docker_skip="\\( -name node_modules -o -name vendor -o -name .git -o -name tmp -o -name log -o -name .venv -o -name venv \
     -o -name site-packages -o -name __pycache__ \\) -prune"
-  collect="cd $(printf '%q' "$dir") && { find . -maxdepth 1 -type f \\( \
+  collect="cd $(kiz_remote_quote "$dir") && { find . -maxdepth 1 -type f \\( \
     -name Gemfile.lock -o -name package-lock.json -o -name yarn.lock -o -name pnpm-lock.yaml -o -name go.mod -o -name go.sum \
     -o -name 'requirements*.txt' -o -name poetry.lock -o -name Pipfile.lock -o -name uv.lock -o -name composer.lock -o -name Cargo.lock \
     -o -name .ruby-version -o -name .node-version -o -name .nvmrc -o -name .python-version -o -name .tool-versions \\) -print0; \
@@ -589,7 +581,7 @@ for dir in "${args[@]}"; do
     # a folder it cannot open fails it, also one it skips (config/betterleaks.toml) but node_modules and .git,
     # which it never opens; a file it cannot read is skipped unsaid, but for those it skips anyway (by name, or
     # over 1,000,000 bytes). It never looks inside a folder it skips. Discovery stops at 6 levels: this is the whole app.
-    if found="$(r "cd $(printf '%q' "$dir") && LC_ALL=C find . $(app_skips "$dir")\( -name node_modules -o -name .git \) -prune \
+    if found="$(r "cd $(kiz_remote_quote "$dir") && LC_ALL=C find . $(app_skips "$dir")\( -name node_modules -o -name .git \) -prune \
       -o -type d \( ! -readable -o ! -executable \) -print0 -quit \
       -o -type d \( -name vendor -o -name .venv -o -name venv -o -name site-packages -o -name target -o -name dist \
       -o -name build -o -name __pycache__ -o -name .cache -o -name cache -o -name coverage -o -name .bundle \
@@ -613,7 +605,7 @@ for dir in "${args[@]}"; do
     # folders Betterleaks does not look into for their name (.env, a name config/kiz.toml skips): sent as not read
     # by the secret scan only (their lock and Docker files are read), so kiz server keeps the secret values found
     # in them before (the kiz agent says the same of them)
-    r "cd $(printf '%q' "$dir") && LC_ALL=C find . $(app_skips "$dir")\( -name node_modules -o -name .git \) -prune \
+    r "cd $(kiz_remote_quote "$dir") && LC_ALL=C find . $(app_skips "$dir")\( -name node_modules -o -name .git \) -prune \
       -o -type d \( -name .env $bl_skipd\) -printf '%p\\0' -prune -o -type d \( ! -readable -o ! -executable \) -prune" \
       > "$work/skipped-named" ||
       die "could not list the folders of app $name ($dir_shown) that the secret scan skips for their name, so nothing was sent; its earlier results are kept"
@@ -631,7 +623,7 @@ for dir in "${args[@]}"; do
   # kiz server itself stops on D and F (it is this machine: nothing is left unread); a data folder (Q) is sent as
   # not read there too, as the check before the reads lets it be (the secret scan never opens it)
   # (a folder at the 3rd level is never opened by the search)
-  r "cd $(printf '%q' "$dir") && find . -maxdepth 3 $(app_skips "$dir")$docker_skip \
+  r "cd $(kiz_remote_quote "$dir") && find . -maxdepth 3 $(app_skips "$dir")$docker_skip \
     -o -type d -path './*/*/*' -prune \
     -o -type d \( -path '*/upload' -o -path '*/upload/*' -o -path '*/uploads' -o -path '*/uploads/*' -o -path '*/storage' -o -path '*/storage/*' -o -path '*/data' -o -path '*/data/*' -o -path '*/backup' -o -path '*/backup/*' -o -path '*/backups' -o -path '*/backups/*' -o -path '*/files' -o -path '*/files/*' -o -path '*/public' -o -path '*/public/*' \) \
     \( ! -readable -o ! -executable \) -printf 'Q%p\\0' -prune \
@@ -664,7 +656,12 @@ for dir in "${args[@]}"; do
     echo "    kiz reads: requirements*.txt, Gemfile.lock, package-lock.json, yarn.lock, pnpm-lock.yaml, go.sum, composer.lock," >&2
     echo "               poetry.lock, Pipfile.lock, uv.lock, Cargo.lock (none found within 6 folders down)" >&2
     echo "    Python programs whose libraries were installed with pip: on $host, run this, then scan again:" >&2
-    cmd_err "pip freeze > $(printf '%q' "$dir")/requirements.txt"
+    if [[ "$(utf8 "$dir")" != "$dir_shown" ]]; then   # cannot be copied from a terminal
+      cmd_err "pip freeze > requirements.txt"
+      echo "    Run it inside that app's folder (cd there first): the folder's name holds a control character, so kiz does not put it in the command" >&2
+    else
+      cmd_err "pip freeze > $(kiz_remote_quote "$dir")/requirements.txt"
+    fi
     echo "    Shell scripts: the commands they run are OS packages, already checked" >&2
   fi
   if $local_scan; then
@@ -697,7 +694,7 @@ for dir in "${args[@]}"; do
   # At most 3 folders up, and never the home folder or above: a dotfiles repository in the home folder
   # (or a stray /tmp/.git) is not the app's. Only the name is lost when it cannot be read.
   # A .git counts when it is a file (a worktree) or a folder with HEAD: an empty .git folder is no repository.
-  repo="$(r "d=$(printf '%q' "$dir"); n=0; while [ \"\$d\" != / ] && [ \"\$d\" != \"\$HOME\" ] && [ \$n -le 3 ] \\
+  repo="$(r "d=$(kiz_remote_quote "$dir"); n=0; while [ \"\$d\" != / ] && [ \"\$d\" != \"\$HOME\" ] && [ \$n -le 3 ] \\
     && [ ! -f \"\$d/.git\" ] && [ ! -f \"\$d/.git/HEAD\" ]; do d=\$(dirname \"\$d\"); n=\$((n + 1)); done; \\
     if [ \$n -le 3 ] && [ \"\$d\" != \"\$HOME\" ] && { [ -f \"\$d/.git\" ] || [ -f \"\$d/.git/HEAD\" ]; }; then printf '%s' \"\$d\"; fi" 2>/dev/null)" || repo=""
   if [[ -n "$repo" ]]; then utf8 "$repo" > "$work/apps/$name/.kiz-repo"; fi
@@ -711,7 +708,7 @@ for dir in "${args[@]}"; do
   if [[ -n "$repo" ]]; then
     # A .git file without a gitdir line is no repository (the app's own config and HEAD are not git's), and at
     # most 64 KB of each file is read: the target may be hostile (a huge file, a FIFO).
-    gitinfo="$(r "cd $(printf '%q' "$repo") && g=.git && c=.git; \
+    gitinfo="$(r "cd $(kiz_remote_quote "$repo") && g=.git && c=.git; \
       if [ -f .git ]; then g=\$(head -c 4096 .git | sed -n 's/^gitdir: //p' | tr -d '\\r'); [ -n \"\$g\" ] || exit 0; \
         case \"\$g\" in /*) ;; *) g=\"\$PWD/\$g\" ;; esac; c=\"\$g\"; \
         if [ -f \"\$g/commondir\" ]; then m=\$(head -c 4096 \"\$g/commondir\" | tr -d '\\r\\n'); \
@@ -735,7 +732,7 @@ print(f"{m[1]} {m[2]}" if m and re.fullmatch(r"[A-Za-z0-9._-]+", m[1]) and re.fu
   if [[ -n "${rhost:-}" && "$rhost" != *.* ]]; then
     # an SSH host alias (e.g. one deploy key per repo): `ssh -G` prints the real HostName without connecting
     # (awk reads to the end: exiting at the first match would stop ssh with SIGPIPE, a failure under pipefail)
-    real="$(r "ssh -G $(printf '%q' "$rhost") 2>/dev/null | awk '\$1 == \"hostname\" && !h {h = \$2} END {print h}'" || true)"
+    real="$(r "ssh -G $(kiz_remote_quote "$rhost") 2>/dev/null | awk '\$1 == \"hostname\" && !h {h = \$2} END {print h}'" || true)"
     if [[ "$real" == *.* ]]; then rhost="$real"; else rhost="github.com"; fi   # unresolved alias: GitHub is the usual case
   fi
   [[ -n "${rhost:-}" && -n "${rpath:-}" ]] && printf 'https://%s/%s' "$rhost" "$rpath" > "$work/apps/$name/.kiz-remote"
@@ -797,7 +794,7 @@ PY
 reaches() {   # reaches <address> <port...>: $host can open these ports of kiz server
   local addr="$1" port; shift
   for port in "$@"; do
-    r "timeout 8 bash -c $(printf '%q' "</dev/tcp/$addr/$port")" > /dev/null 2>&1 || return 1
+    r "timeout 8 bash -c $(kiz_remote_quote "</dev/tcp/$addr/$port")" > /dev/null 2>&1 || return 1
   done
 }
 setup_line() {   # setup_line <script> <VAR=value...>: one line that runs a setup script as root on $host

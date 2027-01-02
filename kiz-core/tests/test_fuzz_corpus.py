@@ -22,7 +22,7 @@ class FuzzCorpusTest(unittest.TestCase):
     def test_every_entry_point_has_a_target(self):
         self.assertEqual(targets(), ["access", "agent_files", "config", "crowdsec_inputs", "crowdsec_scan",
                                      "crowdsec_target_name", "crowdsec_wazuh_block", "falco_wazuh_block", "kiz_agent_set",
-                                     "metrics", "otel_inputs", "otlp_gateway", "scan_install", "wazuh", "wazuh_from_pc",
+                                     "metrics", "otel_inputs", "otlp_gateway", "remote_quote", "scan_install", "wazuh", "wazuh_from_pc",
                                      "wazuh_installed"])
 
     def test_every_kept_input_goes_through_its_target(self):
